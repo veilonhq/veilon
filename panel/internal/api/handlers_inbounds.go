@@ -11,6 +11,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/db"
 	"github.com/veilonhq/veilon/panel/internal/inbounds"
 	"github.com/veilonhq/veilon/panel/internal/sub"
+	"github.com/veilonhq/veilon/panel/internal/tunnels"
 )
 
 func (s *Server) listInbounds(w http.ResponseWriter, r *http.Request, a *db.Admin) {
@@ -251,7 +252,7 @@ func (s *Server) reverseBridge(w http.ResponseWriter, r *http.Request, a *db.Adm
 		return
 	}
 	ex := sub.Extras{Pins: sub.CertPinsFull(s.DB), Nodes: inbounds.NodeTargets(s.DB, []int64{id}),
-		NodeOnly: inbounds.NodeOnly(s.DB), Placed: inbounds.Placed(s.DB)}
+		NodeOnly: inbounds.NodeOnly(s.DB), Placed: inbounds.Placed(s.DB), Tunnels: tunnels.Targets(s.DB, []int64{id})}
 	ps, err := sub.ReverseBridgeTargets(ib, db.LoadSettings(s.DB), r.Host, ex)
 	if err != nil {
 		writeErr(w, http.StatusConflict, "no_reverse", err.Error())

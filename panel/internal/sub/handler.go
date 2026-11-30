@@ -19,6 +19,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/certs"
 	"github.com/veilonhq/veilon/panel/internal/db"
 	"github.com/veilonhq/veilon/panel/internal/inbounds"
+	"github.com/veilonhq/veilon/panel/internal/tunnels"
 	"github.com/veilonhq/veilon/panel/internal/users"
 )
 
@@ -84,7 +85,7 @@ func (s *Service) Extras(u *db.User, ibs []inbounds.View) Extras {
 	for i := range ibs {
 		ids = append(ids, ibs[i].ID)
 	}
-	ex := Extras{Pins: CertPinsFull(s.DB), Peers: map[int64]db.WGPeer{}, Hosts: inbounds.EnabledHosts(s.DB, ids), Nodes: inbounds.NodeTargets(s.DB, ids), NodeOnly: inbounds.NodeOnly(s.DB), Placed: inbounds.Placed(s.DB)}
+	ex := Extras{Pins: CertPinsFull(s.DB), Peers: map[int64]db.WGPeer{}, Hosts: inbounds.EnabledHosts(s.DB, ids), Nodes: inbounds.NodeTargets(s.DB, ids), NodeOnly: inbounds.NodeOnly(s.DB), Placed: inbounds.Placed(s.DB), Tunnels: tunnels.Targets(s.DB, ids)}
 	for i := range ibs {
 		if !inbounds.IsWG(ibs[i].Protocol) {
 			continue

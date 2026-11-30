@@ -26,6 +26,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/stats"
 	"github.com/veilonhq/veilon/panel/internal/sub"
 	"github.com/veilonhq/veilon/panel/internal/tgbot"
+	"github.com/veilonhq/veilon/panel/internal/tunnels"
 	"github.com/veilonhq/veilon/panel/internal/userfw"
 	"github.com/veilonhq/veilon/panel/internal/users"
 	"github.com/veilonhq/veilon/panel/internal/webui"
@@ -65,6 +66,8 @@ type Server struct {
 	Update *selfupdate.Service
 	// Nodes manages remote nodes (may be nil).
 	Nodes *nodes.Service
+	// Tunnels manages server-to-server tunnels (may be nil).
+	Tunnels *tunnels.Service
 	// Telegram is the admin bot (may be nil).
 	Telegram *tgbot.Bot
 
@@ -210,6 +213,9 @@ func writeServiceErr(w http.ResponseWriter, err error) {
 			"field": "nodes", "node_id": na.NodeID, "node_name": na.NodeName, "protocol": na.Protocol}})
 	case errors.As(err, &ic):
 		e := map[string]any{"code": "conflict", "message": ic.Msg, "field": ic.Field, "inbound": ic.Other}
+		if ic.OtherKind == "tunnel" {
+			e["inbound"], e["tunnel"] = "", ic.Other
+		}
 		if ic.MovingID != 0 {
 			e["code"], e["moving_inbound_id"], e["moving_inbound"] = "main_port_conflict", ic.MovingID, ic.Moving
 		}

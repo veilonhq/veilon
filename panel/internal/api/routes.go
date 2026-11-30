@@ -96,6 +96,12 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("PATCH /admins/{id}", s.sudo(s.updateAdmin))
 	m.HandleFunc("DELETE /admins/{id}", s.sudo(s.deleteAdmin))
 
+	m.HandleFunc("GET /tunnels", s.sudo(s.listTunnels))
+	m.HandleFunc("GET /tunnels/meta", s.sudo(s.tunnelMeta))
+	m.HandleFunc("POST /tunnels", s.sudo(s.createTunnel))
+	m.HandleFunc("GET /tunnels/{id}", s.sudo(s.getTunnel))
+	m.HandleFunc("PATCH /tunnels/{id}", s.sudo(s.updateTunnel))
+	m.HandleFunc("DELETE /tunnels/{id}", s.sudo(s.deleteTunnel))
 	m.HandleFunc("GET /nodes", s.sudo(s.listNodes))
 	m.HandleFunc("POST /nodes", s.sudo(s.createNode))
 	m.HandleFunc("POST /nodes/sync", s.sudo(s.syncNodes))

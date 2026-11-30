@@ -34,6 +34,11 @@ func TestUpgradeFromSchema9AddsTelegramNotices(t *testing.T) {
 			delete(u, "description")
 		}
 		gdb.Raw("SELECT * FROM inbounds ORDER BY id").Scan(&ibs)
+		for _, ib := range ibs {
+			// Columns added by schema 15.
+			delete(ib, "tunnel_id")
+			delete(ib, "tunnel_port")
+		}
 		gdb.Raw("SELECT * FROM user_inbounds ORDER BY user_id, inbound_id").Scan(&ui)
 		return fmt.Sprint(us, ibs, ui)
 	}

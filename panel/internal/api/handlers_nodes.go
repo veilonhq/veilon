@@ -8,6 +8,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/audit"
 	"github.com/veilonhq/veilon/panel/internal/db"
 	"github.com/veilonhq/veilon/panel/internal/nodes"
+	"github.com/veilonhq/veilon/panel/internal/tunnels"
 )
 
 func (s *Server) nodesOK(w http.ResponseWriter) bool {
@@ -22,7 +23,10 @@ func writeNodeErr(w http.ResponseWriter, err error) {
 	var ve *nodes.ValidationError
 	var ce *nodes.ConflictError
 	var ue *nodes.UpdateError
+	var te *tunnels.InUseError
 	switch {
+	case errors.As(err, &te):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "in_use", "message": te.Msg}})
 	case errors.As(err, &ue):
 		writeErr(w, ue.Status, ue.Code, ue.Msg)
 	case errors.Is(err, nodes.ErrNotFound):

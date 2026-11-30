@@ -196,6 +196,10 @@ type Inbound struct {
 	// ServeMain: the main server serves the inbound too. Only read when
 	// the inbound is assigned to nodes (no nodes = main server only).
 	ServeMain bool `gorm:"column:serve_main"`
+	// TunnelID: clients reach the inbound through this tunnel (0 = none);
+	// TunnelPort is the tunnel's port on its entry server.
+	TunnelID   int64 `gorm:"column:tunnel_id"`
+	TunnelPort int   `gorm:"column:tunnel_port"`
 	// Settings holds protocol-specific options (JSON) for the protocols that
 	// do not use the shared stream fields (hysteria, wireguard, tuic...).
 	Settings  string
@@ -242,6 +246,25 @@ type Node struct {
 	LastSeenAt *time.Time `json:"last_seen_at"`
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"-"`
+}
+
+// Tunnel connects two servers (node id 0 = the main server). Options holds
+// the protocol settings and secrets (JSON), Forwards the forwarded ports.
+type Tunnel struct {
+	ID           int64 `gorm:"primaryKey"`
+	Name         string
+	Protocol     string
+	EntryNodeID  int64 `gorm:"column:entry_node_id"`
+	ExitNodeID   int64 `gorm:"column:exit_node_id"`
+	EntryAddress string
+	ExitAddress  string
+	ControlPort  int
+	ProbePort    int
+	Options      string
+	Forwards     string
+	Enabled      bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // NodeInbound assigns an inbound to a node.

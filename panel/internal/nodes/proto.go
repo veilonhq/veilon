@@ -8,6 +8,7 @@ import (
 
 	"github.com/veilonhq/veilon/panel/internal/guard"
 	"github.com/veilonhq/veilon/panel/internal/inbounds"
+	"github.com/veilonhq/veilon/panel/internal/tunnel"
 )
 
 // DefaultPort is the port "veilon node" listens on.
@@ -45,7 +46,16 @@ type Info struct {
 	EnginesHash string `json:"engines_hash,omitempty"`
 	// EngineErrors are the AmneziaWG / MTProto engines' current errors.
 	EngineErrors []string `json:"engine_errors,omitempty"`
+	// TunnelsHash is the hash of the tunnel sides the agent runs and
+	// Tunnels their states (agents with CapTunnel only).
+	TunnelsHash string          `json:"tunnels_hash,omitempty"`
+	Tunnels     []tunnel.Status `json:"tunnels,omitempty"`
 }
+
+// CapTunnel: the agent runs its ends of server-to-server tunnels
+// (PUT /v1/tunnels). Older agents get none; the panel shows "needs agent
+// update" for tunnels with such a node as an end.
+const CapTunnel = "tunnel"
 
 // CapUpdate: the agent updates itself on request (POST /v1/update).
 const CapUpdate = "update"

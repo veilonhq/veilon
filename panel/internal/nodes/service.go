@@ -41,6 +41,9 @@ type Service struct {
 	// back to the main server (their last node is deleted or drops them):
 	// it rejects a port already taken there (nil = not checked).
 	CheckMoveToMain func(ids []int64) error
+	// InUse rejects deleting a node that something still needs (an end
+	// of a tunnel; nil = not checked).
+	InUse func(nodeID int64) error
 }
 
 // View is a node as the API shows it.
@@ -389,6 +392,11 @@ func (s *Service) Delete(id int64) error {
 	var n db.Node
 	if err := s.DB.First(&n, id).Error; err != nil {
 		return ErrNotFound
+	}
+	if s.InUse != nil {
+		if err := s.InUse(id); err != nil {
+			return err
+		}
 	}
 	// Checked before the node is told anything: a refused delete leaves it
 	// serving as before.

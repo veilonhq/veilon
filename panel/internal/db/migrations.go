@@ -286,6 +286,28 @@ var migrations = []migration{
 	{14, "user description", []string{
 		`ALTER TABLE users ADD COLUMN description TEXT NOT NULL DEFAULT ''`,
 	}},
+	// Tunnels between two servers (the main server is node 0), and the
+	// inbounds served through one. Additive: a new table, and every
+	// existing inbound gets tunnel_id 0 (not through a tunnel).
+	{15, "tunnels", []string{
+		`CREATE TABLE tunnels (
+			id {{PK}},
+			name VARCHAR(64) NOT NULL UNIQUE,
+			protocol VARCHAR(32) NOT NULL,
+			entry_node_id BIGINT NOT NULL DEFAULT 0,
+			exit_node_id BIGINT NOT NULL DEFAULT 0,
+			entry_address VARCHAR(255) NOT NULL DEFAULT '',
+			exit_address VARCHAR(255) NOT NULL DEFAULT '',
+			control_port INTEGER NOT NULL DEFAULT 0,
+			probe_port INTEGER NOT NULL DEFAULT 0,
+			options TEXT NOT NULL DEFAULT '',
+			forwards TEXT NOT NULL DEFAULT '',
+			enabled BOOLEAN NOT NULL DEFAULT TRUE,
+			created_at {{TS}} NOT NULL,
+			updated_at {{TS}} NOT NULL)`,
+		`ALTER TABLE inbounds ADD COLUMN tunnel_id BIGINT NOT NULL DEFAULT 0`,
+		`ALTER TABLE inbounds ADD COLUMN tunnel_port INTEGER NOT NULL DEFAULT 0`,
+	}},
 }
 
 type schemaMigration struct {

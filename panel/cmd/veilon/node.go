@@ -24,6 +24,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/guard"
 	"github.com/veilonhq/veilon/panel/internal/nodes"
 	"github.com/veilonhq/veilon/panel/internal/porthop"
+	"github.com/veilonhq/veilon/panel/internal/tunnel"
 	"github.com/veilonhq/veilon/panel/internal/version"
 	"github.com/veilonhq/veilon/panel/internal/xray"
 )
@@ -154,7 +155,8 @@ func nodeServe(dir, token, listen string) error {
 	go shaper.RunAWGLoop(ctx)
 	a := &nodes.Agent{Enrollment: e, Dir: dir, Core: core, APIPort: apiPort, Version: version.Version,
 		IPs: ips, Firewall: &guard.NodeFirewall{}, Shaper: shaper, Updater: nodeUpdater(dir), Engines: engines,
-		Hop: &porthop.Applier{}}
+		Hop:     &porthop.Applier{},
+		Tunnels: &tunnel.Runner{Dir: filepath.Join(dir, "tunnels"), Xray: func() string { return filepath.Join(nodeXrayDir(dir), "xray") }}}
 	defer shaper.ClearShapes()
 	defer func() { _ = a.Hop.Clear() }()
 	a.Updater.Resume()

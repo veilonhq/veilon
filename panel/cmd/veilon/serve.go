@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -35,6 +36,8 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/stats"
 	"github.com/veilonhq/veilon/panel/internal/sub"
 	"github.com/veilonhq/veilon/panel/internal/tgbot"
+	"github.com/veilonhq/veilon/panel/internal/tunnel"
+	"github.com/veilonhq/veilon/panel/internal/tunnels"
 	usagemeter "github.com/veilonhq/veilon/panel/internal/usage"
 	"github.com/veilonhq/veilon/panel/internal/users"
 	"github.com/veilonhq/veilon/panel/internal/util"
@@ -158,6 +161,43 @@ func cmdServe(args []string) error {
 			return nodeMgr.XrayVersion(nodeID)
 		},
 	}
+	// Tunnels: the main server runs its own ends in process; nodes get
+	// theirs with every sync round.
+	var mainAddr atomic.Value
+	mainAddr.Store("")
+	tunSvc := &tunnels.Service{DB: gdb,
+		ReservedPorts: func() []int { return []int{srv.Settings().PanelPort, apiPort, sbPort} },
+		MainAddress: func() string {
+			st := srv.Settings()
+			if st.ServerAddress != "" {
+				return st.ServerAddress
+			}
+			if st.PanelDomain != "" {
+				return st.PanelDomain
+			}
+			return mainAddr.Load().(string)
+		},
+		NodeCaps: nodeMgr.Caps,
+	}
+	tunRunner := &tunnel.Runner{Dir: filepath.Join(cfg.DataDir, "tunnels"), Xray: func() string { return cfg.XrayBin }}
+	tunSvc.SideStatus = func(server int64) ([]tunnel.Status, bool) {
+		if server == 0 {
+			return tunRunner.Statuses(), true
+		}
+		return nodeMgr.TunnelStatus(server)
+	}
+	tunKick := make(chan struct{}, 1)
+	tunSvc.OnChange = func() {
+		nodeMgr.Kick()
+		select {
+		case tunKick <- struct{}{}:
+		default:
+		}
+	}
+	nodeMgr.BuildTunnels = tunSvc.Sides
+	tunSvc.Hook(inbSvc)
+	prevInbChange := inbSvc.OnChange
+	inbSvc.OnChange = func() { prevInbChange(); tunSvc.OnChange() }
 	// VLESS Encryption keys come from the installed Xray-core when it is there.
 	inbounds.XrayBinary = cfg.XrayBin
 	sampler := &stats.Sampler{DiskPath: cfg.DataDir}
@@ -189,7 +229,8 @@ func cmdServe(args []string) error {
 	srv = api.New(&api.Server{
 		DB: gdb, Auth: authSvc, Users: userSvc, Inbounds: inbSvc, Certs: certSvc,
 		Sub: &sub.Service{DB: gdb}, Core: core, Sampler: sampler, TrustProxy: cfg.TrustProxy, PanelLogs: panelLogs, Update: updates,
-		Nodes:    &nodes.Service{DB: gdb, PKI: nodeMgr.PKI, Manager: nodeMgr, CheckMoveToMain: inbSvc.CheckMoveToMain},
+		Nodes:    &nodes.Service{DB: gdb, PKI: nodeMgr.PKI, Manager: nodeMgr, CheckMoveToMain: inbSvc.CheckMoveToMain, InUse: tunSvc.NodeInUse},
+		Tunnels:  tunSvc,
 		Live:     func(id int64) []string { return connGuard.Tracker.Live(id, time.Now().UTC()) },
 		Telegram: tgBot,
 		OnListenerChange: func() {
@@ -217,6 +258,17 @@ func cmdServe(args []string) error {
 	go util.Supervise(ctx, "system stats", func(ctx context.Context) { sampler.Run(ctx, 3*time.Second) })
 	go util.Supervise(ctx, "update check", updates.Checker.Run)
 	go util.Supervise(ctx, "nodes", nodeMgr.Run)
+	go util.Supervise(ctx, "tunnels", func(ctx context.Context) { runMainTunnels(ctx, tunSvc, tunRunner, tunKick) })
+	go util.Safe("public address", func() {
+		dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		r := certs.DetectPublicIP(dctx)
+		if r.IPv4 != "" {
+			mainAddr.Store(r.IPv4)
+		} else if r.IPv6 != "" {
+			mainAddr.Store(r.IPv6)
+		}
+	})
 	go util.Supervise(ctx, "port hopping", func(ctx context.Context) { hopper.Keep(ctx, time.Minute) })
 	tgBot.API = srv
 	go util.Supervise(ctx, "telegram", tgBot.Run)
@@ -355,4 +407,43 @@ func acmeHTTPClient(file string) (*http.Client, error) {
 	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	}}, nil
+}
+
+// runMainTunnels keeps the main server's tunnel ends in line with the
+// panel: at once after a change, and every 10 s (inbounds served through a
+// tunnel, node addresses).
+func runMainTunnels(ctx context.Context, svc *tunnels.Service, r *tunnel.Runner, kick <-chan struct{}) {
+	go r.Run(ctx)
+	last := ""
+	apply := func() {
+		sides, err := svc.Sides(0)
+		if err != nil {
+			slog.Warn("tunnels: render failed", "err", err)
+			return
+		}
+		b, _ := json.Marshal(sides)
+		h := tunnel.Hash(b)
+		if h == last {
+			return
+		}
+		if err := r.Apply(sides); err != nil {
+			slog.Warn("tunnels: apply failed", "err", err)
+			return
+		}
+		last = h
+	}
+	apply()
+	t := time.NewTicker(10 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-kick:
+			time.Sleep(500 * time.Millisecond)
+			apply()
+		case <-t.C:
+			apply()
+		}
+	}
 }

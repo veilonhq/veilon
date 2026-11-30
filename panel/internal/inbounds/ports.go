@@ -115,6 +115,18 @@ func (s *Service) checkPort(id int64, port int, want servers) error {
 			}
 		}
 	}
+	if s.TunnelPortHolder != nil {
+		if want.main {
+			if ce := s.TunnelPortHolder(0, port, id); ce != nil {
+				return ce
+			}
+		}
+		for _, n := range want.nodeIDs() {
+			if ce := s.TunnelPortHolder(n, port, id); ce != nil {
+				return ce
+			}
+		}
+	}
 	var rows []db.Inbound
 	if err := s.DB.Select("id", "remark", "port", "protocol", "serve_main").
 		Where("id <> ? AND port = ? AND protocol <> ?", id, port, TUN).Order("id").Find(&rows).Error; err != nil {

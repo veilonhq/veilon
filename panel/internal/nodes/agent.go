@@ -23,6 +23,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/cores"
 	"github.com/veilonhq/veilon/panel/internal/guard"
 	"github.com/veilonhq/veilon/panel/internal/porthop"
+	"github.com/veilonhq/veilon/panel/internal/tunnel"
 	"github.com/veilonhq/veilon/panel/internal/userkey"
 	"github.com/veilonhq/veilon/panel/internal/util"
 	"github.com/veilonhq/veilon/panel/internal/xray"
@@ -91,6 +92,9 @@ type Agent struct {
 	// XrayDownload fetches an Xray-core release binary into a directory
 	// (nil = xray.DownloadBinary; tests replace it).
 	XrayDownload func(ctx context.Context, dir, version string) error
+	// Tunnels runs this node's ends of tunnels (nil = the agent does not
+	// announce CapTunnel).
+	Tunnels *tunnel.Runner
 	// XrayVerify is how long a newly installed Xray must stay up (0 =
 	// DefaultXrayVerify).
 	XrayVerify time.Duration
@@ -99,6 +103,7 @@ type Agent struct {
 	mu          sync.Mutex
 	hash        string
 	enginesHash string
+	tunnelsHash string
 	xrayPorts   []int
 	enginePorts []int
 	pending     StatsReply
@@ -139,6 +144,7 @@ func (a *Agent) Restore(ctx context.Context) {
 	a.init()
 	a.loadStats()
 	a.restoreEngines()
+	a.restoreTunnels()
 	cfg, err := os.ReadFile(filepath.Join(a.Dir, "config.json"))
 	if err != nil {
 		return
@@ -276,6 +282,9 @@ func (a *Agent) Serve(ctx context.Context, listen string) error {
 		_ = hs.Shutdown(sctx)
 	}()
 	go a.statsLoop(ctx)
+	if a.Tunnels != nil {
+		go a.Tunnels.Run(ctx)
+	}
 	var engDone chan struct{}
 	if a.Engines != nil {
 		engDone = make(chan struct{})
@@ -441,6 +450,7 @@ func (a *Agent) Handler() http.Handler {
 	m.HandleFunc("GET /v1/info", func(w http.ResponseWriter, r *http.Request) { writeJ(w, 200, a.info()) })
 	m.HandleFunc("PUT /v1/config", a.putConfig)
 	m.HandleFunc("PUT /v1/engines", a.putEngines)
+	m.HandleFunc("PUT /v1/tunnels", a.putTunnels)
 	m.HandleFunc("GET /v1/stats", a.stats)
 	m.HandleFunc("PUT /v1/bans", a.putBans)
 	m.HandleFunc("GET /v1/online", a.online)
@@ -527,6 +537,13 @@ func (a *Agent) info() Info {
 				in.EngineErrors = append(in.EngineErrors, "port hopping: "+e)
 			}
 		}
+	}
+	if a.Tunnels != nil {
+		in.Caps = append(in.Caps, CapTunnel)
+		a.mu.Lock()
+		in.TunnelsHash = a.tunnelsHash
+		a.mu.Unlock()
+		in.Tunnels = a.Tunnels.Statuses()
 	}
 	in.Load1, in.MemUsed = hostLoad()
 	return in
@@ -730,4 +747,67 @@ func errorf(format string, a ...any) error {
 		s = s[:600] + "…"
 	}
 	return errors.New(s)
+}
+
+func (a *Agent) tunnelsFile() string { return filepath.Join(a.Dir, "tunnels.json") }
+
+// restoreTunnels runs the tunnel sides the master pushed last.
+func (a *Agent) restoreTunnels() {
+	if a.Tunnels == nil {
+		return
+	}
+	b, err := os.ReadFile(a.tunnelsFile())
+	if err != nil {
+		return
+	}
+	var sides []tunnel.Side
+	if json.Unmarshal(b, &sides) != nil {
+		return
+	}
+	if err := a.Tunnels.Apply(sides); err != nil {
+		slog.Warn("saved tunnels are not valid; waiting for the master", "err", err)
+		return
+	}
+	a.mu.Lock()
+	a.tunnelsHash = tunnel.Hash(b)
+	a.mu.Unlock()
+}
+
+// putTunnels replaces the tunnel ends this node runs.
+func (a *Agent) putTunnels(w http.ResponseWriter, r *http.Request) {
+	if a.Tunnels == nil {
+		writeJ(w, 404, map[string]string{"error": "this agent does not run tunnels"})
+		return
+	}
+	var p tunnel.Push
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&p); err != nil {
+		writeJ(w, 400, map[string]string{"error": "bad request: " + err.Error()})
+		return
+	}
+	if !json.Valid(p.Sides) || tunnel.Hash(p.Sides) != p.Hash {
+		writeJ(w, 400, map[string]string{"error": "tunnels do not match their hash"})
+		return
+	}
+	var sides []tunnel.Side
+	if err := json.Unmarshal(p.Sides, &sides); err != nil {
+		writeJ(w, 400, map[string]string{"error": "bad tunnels: " + err.Error()})
+		return
+	}
+	a.applyMu.Lock()
+	defer a.applyMu.Unlock()
+	if err := a.Tunnels.Apply(sides); err != nil {
+		writeJ(w, 422, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := os.MkdirAll(a.Dir, 0o700); err == nil {
+		tmp := a.tunnelsFile() + ".tmp"
+		if os.WriteFile(tmp, p.Sides, 0o600) == nil {
+			_ = os.Rename(tmp, a.tunnelsFile())
+		}
+	}
+	a.mu.Lock()
+	a.tunnelsHash = p.Hash
+	a.mu.Unlock()
+	slog.Info("node tunnels applied", "hash", p.Hash[:12], "tunnels", len(sides))
+	writeJ(w, 200, a.info())
 }

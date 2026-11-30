@@ -120,6 +120,9 @@ type Extras struct {
 	Placed map[int64]bool
 	// NodeOnly marks placed inbounds the main server does not run.
 	NodeOnly map[int64]bool
+	// Tunnels by inbound id: inbounds served through a tunnel get one
+	// link to the tunnel's entry server and entry port instead.
+	Tunnels map[int64]inbounds.TunnelTarget
 }
 
 // Address picks the address clients should connect to for an inbound.
@@ -255,10 +258,22 @@ func BuildProxiesX(u *db.User, ibs []inbounds.View, s db.Settings, reqHost strin
 		// nodes, or for one the main server still runs whose nodes are all
 		// switched off (so its users keep a working link).
 		var main []Proxy
-		if !ex.Placed[ib.ID] || (len(ex.Nodes[ib.ID]) == 0 && !ex.NodeOnly[ib.ID]) {
+		var viaNodes []Proxy
+		if tt, ok := ex.Tunnels[ib.ID]; ok {
+			// Through a tunnel: clients connect to its entry server.
+			p.Port = tt.Port
+			if !tt.Main && ib.AddressOverride == "" {
+				p.Server = tt.Address
+			}
+			p.HopPorts, p.HopInterval = "", 0 // the hop ranges live on the exit server
 			main = withHosts(p, ib, ex.Hosts[ib.ID])
+		} else {
+			if !ex.Placed[ib.ID] || (len(ex.Nodes[ib.ID]) == 0 && !ex.NodeOnly[ib.ID]) {
+				main = withHosts(p, ib, ex.Hosts[ib.ID])
+			}
+			viaNodes = withNodes(p, ib, ex.Nodes[ib.ID], ex.Hosts[ib.ID])
 		}
-		for _, v := range append(main, withNodes(p, ib, ex.Nodes[ib.ID], ex.Hosts[ib.ID])...) {
+		for _, v := range append(main, viaNodes...) {
 			name := v.Name
 			used[name]++
 			if used[name] > 1 {

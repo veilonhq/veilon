@@ -81,8 +81,14 @@ type View struct {
 	ServeMain bool `json:"serve_main"`
 	// OnMain (read-only) reports whether the main server runs the inbound:
 	// no nodes, or ServeMain.
-	OnMain    bool      `json:"on_main"`
-	CreatedAt time.Time `json:"created_at"`
+	OnMain bool `json:"on_main"`
+	// TunnelID: clients reach the inbound through this tunnel (0 = not);
+	// the inbound then runs on the tunnel's exit server and its links use
+	// the entry server's address and TunnelPort (default: Port).
+	TunnelID   int64     `json:"tunnel_id"`
+	TunnelPort int       `json:"tunnel_port"`
+	TunnelName string    `json:"tunnel_name,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
 	// XrayNeeds (read-only) lists the inbound's features that need a
 	// minimum Xray-core version; XrayTooOld (read-only) the servers known
 	// to run an older one, where the inbound is left out.
@@ -150,6 +156,9 @@ type ConflictError struct {
 	// (its last node is removed) and cannot, because of this port.
 	MovingID int64
 	Moving   string
+	// OtherKind says what holds the port: "inbound" or "tunnel" ("" =
+	// an inbound, or a reserved port when Other is empty).
+	OtherKind string
 }
 
 func (e *ConflictError) Error() string { return e.Msg }
@@ -205,6 +214,7 @@ func FromModel(m *db.Inbound) View {
 		Listen: m.Listen, Network: m.Network, Security: m.Security, Flow: m.Flow,
 		SSMethod: m.SSMethod, SSServerKey: m.SSServerKey, Sniffing: m.Sniffing,
 		AddressOverride: m.AddressOverride, CreatedAt: m.CreatedAt, ServeMain: m.ServeMain, NodeIDs: []int64{},
+		TunnelID: m.TunnelID, TunnelPort: m.TunnelPort,
 	}
 	if m.TLS != "" {
 		var t TLS
@@ -245,6 +255,7 @@ func toModel(v *View, m *db.Inbound) {
 	m.Listen, m.Network, m.Security, m.Flow = v.Listen, v.Network, v.Security, v.Flow
 	m.SSMethod, m.SSServerKey, m.Sniffing, m.AddressOverride = v.SSMethod, v.SSServerKey, v.Sniffing, v.AddressOverride
 	m.ServeMain = v.ServeMain || len(v.NodeIDs) == 0
+	m.TunnelID, m.TunnelPort = v.TunnelID, v.TunnelPort
 	m.TLS, m.Reality = "", ""
 	if v.TLS != nil {
 		b, _ := json.Marshal(v.TLS)
@@ -528,6 +539,16 @@ type Service struct {
 	// SelfSigned creates a self-signed certificate for domain and returns
 	// its id (used by QUIC protocols created without a certificate).
 	SelfSigned func(domain string) (int64, error)
+	// Tunnel describes a tunnel for inbounds served through it (nil =
+	// tunnels not available).
+	Tunnel func(id int64) (TunnelInfo, error)
+	// CheckTunnelPort checks an inbound's entry port on its tunnel's entry
+	// server (nil = not checked).
+	CheckTunnelPort func(tunnelID, inboundID int64, port int, l4 []string) error
+	// TunnelPortHolder reports a tunnel holding port on a server (0 =
+	// main), other than the entry port of inbound selfInbound (nil = no
+	// tunnels).
+	TunnelPortHolder func(server int64, port int, selfInbound int64) *ConflictError
 }
 
 func (s *Service) changed() {
@@ -805,6 +826,9 @@ func (s *Service) Create(v *View) (*View, error) {
 	if err := Normalize(v); err != nil {
 		return nil, err
 	}
+	if err := s.applyTunnel(v); err != nil {
+		return nil, err
+	}
 	if err := s.checkNodes(v); err != nil {
 		return nil, err
 	}
@@ -815,6 +839,9 @@ func (s *Service) Create(v *View) (*View, error) {
 		return nil, err
 	}
 	if err := s.checkCross(v); err != nil {
+		return nil, err
+	}
+	if err := s.checkTunnelPort(v); err != nil {
 		return nil, err
 	}
 	var m db.Inbound
@@ -845,6 +872,9 @@ func (s *Service) Update(v *View) (*View, error) {
 		return nil, err
 	}
 	prev := m
+	if err := s.applyTunnel(v); err != nil {
+		return nil, err
+	}
 	if err := s.checkNodes(v); err != nil {
 		return nil, err
 	}
@@ -859,6 +889,9 @@ func (s *Service) Update(v *View) (*View, error) {
 		return nil, err
 	}
 	if err := s.checkCross(v); err != nil {
+		return nil, err
+	}
+	if err := s.checkTunnelPort(v); err != nil {
 		return nil, err
 	}
 	toModel(v, &m)

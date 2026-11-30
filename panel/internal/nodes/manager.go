@@ -24,6 +24,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/guard"
 	"github.com/veilonhq/veilon/panel/internal/inbounds"
 	"github.com/veilonhq/veilon/panel/internal/presence"
+	"github.com/veilonhq/veilon/panel/internal/tunnel"
 	"github.com/veilonhq/veilon/panel/internal/usage"
 	"github.com/veilonhq/veilon/panel/internal/util"
 	"github.com/veilonhq/veilon/panel/internal/xray"
@@ -80,6 +81,9 @@ type State struct {
 	// addresses on their own block list, but the agent is too old to apply
 	// them there (no CapUserFW). Xray inbounds on the node are not affected.
 	UserFWNeedsUpdate bool `json:"userfw_needs_update"`
+	// TunnelNeedsUpdate: the node is an end of a tunnel but its agent has
+	// no tunnel support yet.
+	TunnelNeedsUpdate bool `json:"tunnel_needs_update"`
 	// liveOnline: the agent lists the users with open connections
 	// (CapOnline, v0.3.6 and later).
 	liveOnline bool
@@ -128,6 +132,8 @@ type Manager struct {
 	// BuildEngines renders a node's AmneziaWG and MTProto inbounds
 	// (default cores.BuildNodeSpec).
 	BuildEngines func(gdb *gorm.DB, dataDir string, inboundIDs []int64) (*cores.NodeSpec, error)
+	// BuildTunnels returns the tunnel sides a node runs (nil = none).
+	BuildTunnels func(nodeID int64) ([]tunnel.Side, error)
 	// OnIPs receives the client IPs a node reported (with the master-minus-
 	// node clock difference), for IP limits across servers (nil = ignored).
 	OnIPs func(ips []guard.SeenIP, skew time.Duration)
@@ -164,6 +170,8 @@ type Manager struct {
 	noOnline    map[int64]time.Time // the node's Xray cannot list online users
 	kick        chan struct{}
 	trafMu      sync.Mutex
+	// tunnelSt: the tunnel sides' states each reachable node reported.
+	tunnelSt map[int64][]tunnel.Status
 }
 
 type bansState struct {
@@ -213,6 +221,7 @@ func (m *Manager) init() {
 		m.rejected = map[int64]rejection{}
 		m.engRejected = map[int64]rejection{}
 		m.bansSent = map[int64]bansState{}
+		m.tunnelSt = map[int64][]tunnel.Status{}
 		m.kick = make(chan struct{}, 1)
 	})
 }
@@ -293,6 +302,7 @@ func (m *Manager) Round(ctx context.Context) {
 			delete(m.rejected, id)
 			delete(m.engRejected, id)
 			delete(m.bansSent, id)
+			delete(m.tunnelSt, id)
 		}
 	}
 	m.mu.Unlock()
@@ -397,6 +407,9 @@ func (m *Manager) SyncNode(parent context.Context, n *db.Node) {
 		st := &State{Status: status, Error: err.Error(), Version: prev.Version, XrayVersion: prev.XrayVersion,
 			Arch: prev.Arch, CanUpdate: prev.CanUpdate, Caps: prev.Caps, NeedsUpdate: prev.NeedsUpdate, CanUpdateXray: prev.CanUpdateXray, UserFWNeedsUpdate: prev.UserFWNeedsUpdate}
 		m.setState(n.ID, st)
+		m.mu.Lock()
+		delete(m.tunnelSt, n.ID)
+		m.mu.Unlock()
 		m.trackUpdate(n, nil)
 		m.trackXray(n, nil)
 		return
@@ -479,6 +492,11 @@ func (m *Manager) SyncNode(parent context.Context, n *db.Node) {
 	// AmneziaWG and MTProto inbounds
 	if eerr := m.syncEngines(ctx, hc, n, &info, ids, st); eerr != "" && pushErr == "" {
 		pushErr = eerr
+	}
+
+	// tunnels
+	if terr := m.syncTunnels(ctx, hc, n, &info, st); terr != "" && pushErr == "" {
+		pushErr = terr
 	}
 
 	// traffic
@@ -986,4 +1004,56 @@ func xrayFilter(gdb *gorm.DB, ids []int64, ver string) ([]int64, []XrayOldInboun
 		kept = append(kept, id)
 	}
 	return kept, out
+}
+
+// syncTunnels pushes the node's tunnel sides when they changed and keeps
+// their states for the panel.
+func (m *Manager) syncTunnels(ctx context.Context, hc *http.Client, n *db.Node, info *Info, st *State) string {
+	if m.BuildTunnels == nil {
+		return ""
+	}
+	var sides []tunnel.Side
+	var err error
+	if !util.Safe("node tunnels", func() { sides, err = m.BuildTunnels(n.ID) }) {
+		err = errors.New("internal error while rendering the node's tunnels")
+	}
+	if err != nil {
+		return "tunnels: " + err.Error()
+	}
+	if !info.HasCap(CapTunnel) {
+		st.TunnelNeedsUpdate = len(sides) > 0
+		m.mu.Lock()
+		delete(m.tunnelSt, n.ID)
+		m.mu.Unlock()
+		return ""
+	}
+	raw, _ := json.Marshal(sides)
+	hash := tunnel.Hash(raw)
+	sts := info.Tunnels
+	if info.TunnelsHash != hash && !(len(sides) == 0 && info.TunnelsHash == "") {
+		var after Info
+		if err := m.call(ctx, hc, http.MethodPut, baseURL(n)+"/v1/tunnels", tunnel.Push{Hash: hash, Sides: raw}, &after); err != nil {
+			slog.Warn("node tunnels push failed", "node", n.Name, "err", err)
+			return "tunnels: " + err.Error()
+		}
+		sts = after.Tunnels
+		slog.Info("node tunnels pushed", "node", n.Name, "tunnels", len(sides))
+	}
+	if sts == nil {
+		sts = []tunnel.Status{}
+	}
+	m.mu.Lock()
+	m.tunnelSt[n.ID] = sts
+	m.mu.Unlock()
+	return ""
+}
+
+// TunnelStatus returns the tunnel states a node reported (ok false when the
+// node is not reachable or has no tunnel support).
+func (m *Manager) TunnelStatus(id int64) ([]tunnel.Status, bool) {
+	m.init()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sts, ok := m.tunnelSt[id]
+	return sts, ok
 }
