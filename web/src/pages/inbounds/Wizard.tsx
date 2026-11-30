@@ -789,7 +789,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
               </div>
 
               {(tunnels.length > 0 || !!d.tunnel_id) && hasPort(p) && (
-                <div className={s.span2}>
+                <div className={s.span2} style={{ display: 'grid', gap: 14 }}>
                   <Field label={t('inb.viaTunnel')} hint={viaTunnel ? t('inb.viaRuns', { exit: viaTunnel.exit_node_id ? viaTunnel.exit_name : t('tun.main'), entry: viaTunnel.entry_node_id ? viaTunnel.entry_name : t('tun.main') }) : t('inb.viaHint')} error={err('tunnel')}>
                     <Select
                       value={d.tunnel_id ?? 0}

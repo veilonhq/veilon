@@ -1513,7 +1513,7 @@ const fa = {
   "tun.viaInbound": "ورودی {name}",
   "tun.step.protocol": "پروتکل",
   "tun.step.servers": "سرورها",
-  "tun.step.ports": "پورت ها و تنظیمات",
+  "tun.step.ports": "پورت ها",
   "tun.step.review": "بازبینی",
   "tun.pickProtocol": "کدام پروتکل؟",
   "tun.p.backhaul": "تانل معکوس پرسرعت برای اتصال های خیلی زیاد. TCP، WebSocket، WSS، mux و UDP.",

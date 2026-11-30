@@ -1514,7 +1514,7 @@ const en: Record<MessageKey, string> = {
   "tun.viaInbound": "inbound {name}",
   "tun.step.protocol": "Protocol",
   "tun.step.servers": "Servers",
-  "tun.step.ports": "Ports & settings",
+  "tun.step.ports": "Ports",
   "tun.step.review": "Review",
   "tun.pickProtocol": "Which protocol?",
   "tun.p.backhaul": "Fast reverse tunnel for very many connections. TCP, WebSocket, WSS, mux and UDP.",

@@ -83,6 +83,13 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, tunnel?.id]);
 
+  // Nodes may load after the sheet opened (a direct link): pick the first
+  // one as the exit then, so the two ends differ.
+  useEffect(() => {
+    if (open && !tunnel && nodes.length && d.entry_node_id === d.exit_node_id) setD((v) => ({ ...v, exit_node_id: nodes.find((x) => x.id !== v.entry_node_id)?.id ?? v.exit_node_id }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, nodes.length]);
+
   const stepId = steps[Math.min(step, steps.length - 1)];
   const p = d.protocol;
   const mode = p === 'gost' ? d.options.mode || 'relay' : '';
