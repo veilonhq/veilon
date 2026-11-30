@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, KeyRound, Loader2, Lock, ShieldCheck, ShieldOff, Shuffle, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { genRealityKeys, genVlessEncKeys, genWgKeys, useCerts, useInbounds, useNodes, useSaveInbound, useSettings } from '@/api/hooks';
+import { genRealityKeys, genVlessEncKeys, genWgKeys, useCerts, useInbounds, useNodes, useSaveInbound, useSettings, useTunnels } from '@/api/hooks';
+import { carries, tunnelHolder } from '@/lib/tunnels';
 import { ApiError } from '@/api/client';
 import { hopClash, portClash, type HopClash, type PortClash } from '@/lib/portConflict';
 import type { AwgParams, Inbound, InboundAdvanced, InboundInput, InboundSettings, Network, Protocol, Security, VlessEnc, VNode } from '@/api/types';
@@ -218,6 +219,10 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
   const panelSettings = useSettings();
   const nodesQ = useNodes();
   const nodes: VNode[] = nodesQ.data ?? [];
+  const tunnelsQ = useTunnels(nodes.length > 0);
+  // Tunnels an inbound of this protocol can run behind (its exit server must be able to run it).
+  const tunnels = (tunnelsQ.data ?? []).filter((x) => x.exit_node_id === 0 || nodeCapable(d.protocol));
+  const viaTunnel = d.tunnel_id ? (tunnelsQ.data ?? []).find((x) => x.id === d.tunnel_id) ?? null : null;
   const mainXray = useXrayInfo(false).data?.status.version;
   // "where it runs": main server, or nodes (multi-select). Inbounds placed
   // on a node by an older version also keep the main server; that is shown
@@ -246,7 +251,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
   const setAdv = (fn: (a: InboundAdvanced) => InboundAdvanced) => setD((v) => ({ ...v, advanced: fn(v.advanced ?? {}) }));
   const patchAwg = (x: Partial<AwgParams>) => setD((v) => ({ ...v, settings: { ...v.settings, awg: { ...(v.settings.awg ?? { jc: 4, jmin: 40, jmax: 70, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4 }), ...x } } }));
 
-  const pickProtocol = (np: Protocol) => setD((x) => ({ ...defaults(np), remark: x.remark, port: hasPort(np) ? x.port : 0, node_ids: x.node_ids, serve_main: x.serve_main }));
+  const pickProtocol = (np: Protocol) => setD((x) => ({ ...defaults(np), remark: x.remark, port: hasPort(np) ? x.port : 0, node_ids: x.node_ids, serve_main: x.serve_main, tunnel_id: x.tunnel_id, tunnel_port: x.tunnel_port }));
   const setNetwork = (net: Network) => {
     setD((x) => {
       const next = { ...x, network: net };
@@ -348,10 +353,41 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     }
     if (hasPort(p) && d.port >= 1 && d.port <= 65535) {
       // What is sent: "main server" drops the nodes (see submit).
-      const placed = onNodes ? { serve_main: d.serve_main, node_ids: d.node_ids } : { serve_main: true, node_ids: [] };
+      const placed = viaTunnel
+        ? viaTunnel.exit_node_id === 0
+          ? { serve_main: true, node_ids: [] as number[] }
+          : { serve_main: false, node_ids: [viaTunnel.exit_node_id] }
+        : onNodes
+          ? { serve_main: d.serve_main, node_ids: d.node_ids }
+          : { serve_main: true, node_ids: [] as number[] };
       const reserved = panelSettings.data?.panel_port ? [panelSettings.data.panel_port] : [];
       const c = portClash({ id: editing?.id, port: d.port, protocol: p, ...placed }, others, nodes, reserved, editing);
       if (c) e.port = portMsg(c);
+      // Tunnels hold ports too (their forwards, tunnel and probe ports).
+      const srvName = (id: number) => (id === 0 ? t('tun.main') : nodes.find((x) => x.id === id)?.name ?? `#${id}`);
+      const tl = tunnelsQ.data ?? [];
+      if (!e.port)
+        for (const srv of [...(placed.serve_main || placed.node_ids.length === 0 ? [0] : []), ...placed.node_ids]) {
+          const h = tunnelHolder(tl, srv, d.port, undefined, editing?.id);
+          if (h && !(editing && editing.port === d.port && h.inbound)) {
+            e.port = h.inbound ? t('tun.portTaken', { port: n(d.port, { useGrouping: false }), server: srvName(srv), what: t('tun.byInbound', { name: h.inbound }) }) : t('inb.portTunnel', { port: n(d.port, { useGrouping: false }), server: srvName(srv), name: h.tunnel });
+            break;
+          }
+        }
+      if (viaTunnel) {
+        const tp = d.tunnel_port || d.port;
+        const l4s = transportsOf(d);
+        for (const l4 of ['tcp', 'udp'] as const)
+          if (l4s[l4] && !carries(viaTunnel.protocol, viaTunnel.options.transport, l4)) e.tunnel = t('inb.tunnelL4', { name: viaTunnel.name, l4: l4.toUpperCase() });
+        const entry = viaTunnel.entry_node_id;
+        const others2 = others.filter((o) => o.protocol !== 'tun' && o.port === tp && (entry === 0 ? o.serve_main || !(o.node_ids ?? []).length : (o.node_ids ?? []).includes(entry)));
+        const h = tunnelHolder(tl, entry, tp, undefined, editing?.id);
+        const own = tp === viaTunnel.probe_port || (tp === viaTunnel.control_port && viaTunnel.protocol !== 'gost') || viaTunnel.forwards.some((f) => !f.inbound_id && f.listen === tp);
+        if (tp < 1 || tp > 65535) e.tunnel_port = t('tun.portErr');
+        else if (others2.length) e.tunnel_port = t('tun.portTaken', { port: n(tp, { useGrouping: false }), server: srvName(entry), what: t('tun.byInbound', { name: others2[0].remark }) });
+        else if (own) e.tunnel_port = t('inb.portTunnel', { port: n(tp, { useGrouping: false }), server: srvName(entry), name: viaTunnel.name });
+        else if (h) e.tunnel_port = h.inbound ? t('tun.portTaken', { port: n(tp, { useGrouping: false }), server: srvName(entry), what: t('tun.byInbound', { name: h.inbound }) }) : t('inb.portTunnel', { port: n(tp, { useGrouping: false }), server: srvName(entry), name: h.tunnel });
+      }
       // Hysteria 2 hop ranges are locked per server like ports.
       const mine = { id: editing?.id, port: d.port, protocol: p, listen: d.listen.trim(), hop_ports: p === 'hysteria' ? d.settings.hop_ports : '', udp: transportsOf(d).udp, ...placed };
       const theirs = others.map((o) => ({ id: o.id, remark: o.remark, port: o.port, protocol: o.protocol, listen: o.listen, hop_ports: o.settings?.hop_ports ?? '', udp: transportsOf(o).udp, serve_main: o.serve_main, node_ids: o.node_ids ?? [] }));
@@ -361,7 +397,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     }
     return e;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allInbounds.data, panelSettings.data, editing, d.remark, d.port, d.listen, d.settings, d.network, d.tls, d.advanced, d.serve_main, d.node_ids, onNodes, nodes, p, t, n]);
+  }, [allInbounds.data, panelSettings.data, editing, d.remark, d.port, d.listen, d.settings, d.network, d.tls, d.advanced, d.serve_main, d.node_ids, d.tunnel_id, d.tunnel_port, tunnelsQ.data, viaTunnel, onNodes, nodes, p, t, n]);
 
   const errors = useMemo(() => {
     const e: Record<string, string> = {};
@@ -451,7 +487,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
           e.awg = t('inb.awgRule');
       }
     }
-    if (step >= 1 && onNodes && nodeCapable(p) && nodes.length > 0 && d.node_ids.length === 0) e.nodes = t('inb.pickNodes');
+    if (step >= 1 && !d.tunnel_id && onNodes && nodeCapable(p) && nodes.length > 0 && d.node_ids.length === 0) e.nodes = t('inb.pickNodes');
     if (step >= 1) Object.assign(e, dupErrors);
     return e;
   }, [d, step, steps, p, t, n, dupErrors, onNodes, nodes.length]);
@@ -479,7 +515,16 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     }
     setServerErr(null);
     save.mutate(
-      { id: editing?.id, body: toBody(onNodes ? d : { ...d, node_ids: [], serve_main: true }) },
+      {
+        id: editing?.id,
+        body: toBody(
+          viaTunnel
+            ? { ...d, node_ids: viaTunnel.exit_node_id ? [viaTunnel.exit_node_id] : [], serve_main: !viaTunnel.exit_node_id, tunnel_port: d.tunnel_port || d.port }
+            : onNodes
+              ? { ...d, tunnel_id: 0, tunnel_port: 0 }
+              : { ...d, node_ids: [], serve_main: true, tunnel_id: 0, tunnel_port: 0 },
+        ),
+      },
       {
         onSuccess: () => {
           toast.success(editing ? t('inb.saved') : t('inb.created'));
@@ -488,7 +533,11 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
         onError: (e) => {
           // A port conflict names its server; show it in the panel's language.
           const x = e instanceof ApiError ? e.details : undefined;
-          if (x?.field === 'port' && (x.server === 'main' || x.server === 'node')) {
+          if (x?.field === 'tunnel_port') {
+            setServerErr((e as Error).message);
+          } else if (x?.field === 'port' && x.tunnel) {
+            setServerErr(t('inb.portTunnel', { port: n(Number(x.port), { useGrouping: false }), server: x.server === 'main' ? t('tun.main') : String(x.node_name ?? ''), name: String(x.tunnel) }));
+          } else if (x?.field === 'port' && (x.server === 'main' || x.server === 'node')) {
             setServerErr(portMsg(x.server === 'main' ? { server: 'main' } : { server: 'node', nodeId: Number(x.node_id), name: String(x.node_name ?? '') }));
           } else if (x?.field === 'hop_ports') {
             setServerErr(t('inb.hopConflict', { inbound: String(x.inbound ?? '') }));
@@ -565,7 +614,9 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
   const reviewRows: [string, ReactNode][] = [];
   {
     const st = d.settings;
-    if (nodes.length > 0 && nodeCapable(p)) {
+    if (viaTunnel) {
+      reviewRows.push([t('inb.viaTunnel'), `${viaTunnel.name} · ${n(d.tunnel_port || d.port, { useGrouping: false })}`]);
+    } else if (nodes.length > 0 && nodeCapable(p)) {
       const picked = onNodes ? nodes.filter((x) => d.node_ids.includes(x.id)).map((x) => x.name) : [];
       reviewRows.push([t('inb.runsOn'), picked.length ? (d.serve_main && legacyBoth ? [t('inb.runMain'), ...picked] : picked).join('، ') : t('inb.runMain')]);
     }
@@ -737,7 +788,41 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                 </Field>
               </div>
 
-              {nodes.length > 0 && nodeCapable(p) && (
+              {(tunnels.length > 0 || !!d.tunnel_id) && hasPort(p) && (
+                <div className={s.span2}>
+                  <Field label={t('inb.viaTunnel')} hint={viaTunnel ? t('inb.viaRuns', { exit: viaTunnel.exit_node_id ? viaTunnel.exit_name : t('tun.main'), entry: viaTunnel.entry_node_id ? viaTunnel.entry_name : t('tun.main') }) : t('inb.viaHint')} error={err('tunnel')}>
+                    <Select
+                      value={d.tunnel_id ?? 0}
+                      onChange={(v) => patch({ tunnel_id: v, tunnel_port: v ? d.tunnel_port || 0 : 0 })}
+                      ariaLabel={t('inb.viaTunnel')}
+                      options={[
+                        { value: 0, label: t('inb.viaNone') },
+                        ...(tunnelsQ.data ?? [])
+                          .filter((x) => tunnels.includes(x) || x.id === d.tunnel_id)
+                          .map((x) => ({ value: x.id, label: x.name, hint: `${x.entry_node_id ? x.entry_name : t('tun.main')} → ${x.exit_node_id ? x.exit_name : t('tun.main')}` })),
+                      ]}
+                    />
+                  </Field>
+                  {viaTunnel && (
+                    <Field label={t('inb.tunnelPort')} hint={t('inb.tunnelPortHint')} error={err('tunnel_port')}>
+                      <input
+                        className="input ltr"
+                        dir="ltr"
+                        inputMode="numeric"
+                        value={d.tunnel_port ? String(d.tunnel_port) : ''}
+                        placeholder={d.port ? String(d.port) : ''}
+                        onChange={(e) => {
+                          const v = e.target.value.replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/\D/g, '');
+                          patch({ tunnel_port: v ? Number(v) : 0 });
+                        }}
+                        aria-invalid={!!err('tunnel_port')}
+                      />
+                    </Field>
+                  )}
+                </div>
+              )}
+
+              {!viaTunnel && nodes.length > 0 && nodeCapable(p) && (
                 <div className={s.span2}>
                   <span className="field__label">{t('inb.runsOn')}</span>
                   <div className="seg" role="radiogroup" aria-label={t('inb.runsOn')}>

@@ -24,6 +24,7 @@ const pageImports = {
   settings: () => import('@/pages/Settings'),
   xray: () => import('@/pages/XrayConfig'),
   nodes: () => import('@/pages/Nodes'),
+  tunnels: () => import('@/pages/Tunnels'),
   admins: () => import('@/pages/Admins'),
   groups: () => import('@/pages/Groups'),
   audit: () => import('@/pages/Audit'),
@@ -39,6 +40,7 @@ const CertsPage = lazyPage(pageImports.certs);
 const SettingsPage = lazyPage(pageImports.settings);
 const XrayConfigPage = lazyPage(pageImports.xray);
 const NodesPage = lazyPage(pageImports.nodes);
+const TunnelsPage = lazyPage(pageImports.tunnels);
 const AdminsPage = lazyPage(pageImports.admins);
 const GroupsPage = lazyPage(pageImports.groups);
 const AuditPage = lazyPage(pageImports.audit);
@@ -113,6 +115,7 @@ export function App() {
               <Route path="telegram" element={<Guard need="sudo" title="nav.telegram"><TelegramPage /></Guard>} />
               <Route path="xray" element={<Guard need="sudo" title="nav.xray"><XrayConfigPage /></Guard>} />
               <Route path="nodes" element={<Guard need="sudo" title="nav.nodes"><NodesPage /></Guard>} />
+              <Route path="tunnels" element={<Guard need="sudo" title="nav.tunnels"><TunnelsPage /></Guard>} />
               <Route path="groups" element={<Guard need="groups" title="nav.groups"><GroupsPage /></Guard>} />
               <Route path="admins" element={<AdminsPage />} />
               <Route path="audit" element={<Guard need="logs" title="nav.audit"><AuditPage /></Guard>} />

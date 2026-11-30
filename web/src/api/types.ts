@@ -515,6 +515,12 @@ export interface Inbound {
   serve_main?: boolean;
   /** read-only: the main server runs it (no nodes, or serve_main) */
   on_main?: boolean;
+  /** served through this tunnel (0 = not): runs on its exit server, links use its entry server */
+  tunnel_id?: number;
+  /** the tunnel's port on its entry server (0 = the inbound's port) */
+  tunnel_port?: number;
+  /** read-only: the tunnel's name */
+  tunnel_name?: string;
   /** read-only: features that need a minimum Xray-core version */
   xray_needs?: XrayNeed[] | null;
   /** read-only: servers (node_id 0 = main) whose Xray-core is too old; the inbound is left out there */
@@ -548,6 +554,75 @@ export type InboundInput = Omit<Inbound, 'id' | 'user_count' | 'host_count' | 'c
   node_ids: number[];
   serve_main: boolean;
 };
+
+export type TunnelProtocol = 'backhaul' | 'rathole' | 'gost' | 'xray_reverse';
+
+export interface TunnelForward {
+  listen: number;
+  target: string;
+  target_port: number;
+  proto: 'tcp' | 'udp';
+  /** set on forwards the panel adds for an inbound served through the tunnel */
+  inbound_id?: number;
+}
+
+export interface TunnelSideStatus {
+  id: number;
+  role: 'entry' | 'exit';
+  running: boolean;
+  error?: string;
+  up: boolean;
+  latency_ms: number;
+  probe_error?: string;
+  checked_at?: string;
+  version?: string;
+}
+
+export interface Tunnel {
+  id: number;
+  name: string;
+  protocol: TunnelProtocol;
+  entry_node_id: number;
+  exit_node_id: number;
+  entry_name: string;
+  exit_name: string;
+  entry_address: string;
+  exit_address: string;
+  control_port: number;
+  probe_port: number;
+  options: { transport: string; mode?: string; sni?: string; pool?: number; mux_con?: number; nodelay?: boolean | null; cert_sha256?: string; user?: string; noise_public?: string; reality_public?: string; short_id?: string };
+  forwards: TunnelForward[];
+  inbounds: { id: number; remark: string; port: number; tunnel_port: number }[];
+  enabled: boolean;
+  created_at: string;
+  status: {
+    state: 'up' | 'down' | 'starting' | 'needs_update' | 'offline' | 'disabled';
+    latency_ms: number;
+    error?: string;
+    checked_at?: string;
+    entry: TunnelSideStatus | null;
+    exit: TunnelSideStatus | null;
+    needs_update?: string[];
+  };
+  holds: { server: number; port: number; inbound_id?: number }[];
+}
+
+export interface TunnelInput {
+  name: string;
+  protocol: TunnelProtocol;
+  entry_node_id: number;
+  exit_node_id: number;
+  entry_address: string;
+  exit_address: string;
+  control_port: number;
+  forwards: TunnelForward[];
+  options: { transport: string; mode?: string; sni?: string; pool?: number; mux_con?: number; nodelay?: boolean };
+  enabled: boolean;
+}
+
+export interface TunnelMeta {
+  protocols: { id: TunnelProtocol; transports: string[]; version: string; tcp: string[]; udp: string[]; control_on: Record<string, string> }[];
+}
 
 export interface RealityKeys {
   private_key: string;

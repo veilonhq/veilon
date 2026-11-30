@@ -39,6 +39,9 @@ import type {
   Group,
   UserConnections,
   VNode,
+  Tunnel,
+  TunnelInput,
+  TunnelMeta,
   NodeInput,
   NodeInstall,
   NodeUpdateResult,
@@ -62,6 +65,8 @@ export const qk = {
   config: (core: string) => ['core-config', core] as const,
   me: ['me'] as const,
   nodes: ['nodes'] as const,
+  tunnels: ['tunnels'] as const,
+  tunnelMeta: ['tunnels', 'meta'] as const,
   telegram: ['telegram'] as const,
 };
 
@@ -460,6 +465,7 @@ export function useSaveInbound() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.inbounds });
       qc.invalidateQueries({ queryKey: qk.nodes });
+      qc.invalidateQueries({ queryKey: qk.tunnels });
     },
   });
 }
@@ -664,6 +670,38 @@ export function useAudit(page: number) {
     queryKey: qk.audit(page),
     queryFn: () => api<Paged<AuditEntry>>('/audit', { query: { page, per_page: AUDIT_PER_PAGE } }),
     placeholderData: keepPreviousData,
+  });
+}
+
+/* ---------- tunnels ---------- */
+export function useTunnels(enabled = true) {
+  return useQuery({
+    queryKey: qk.tunnels,
+    queryFn: () => api<Tunnel[]>('/tunnels'),
+    enabled,
+    // a new or changed tunnel comes up within seconds: look more often then
+    refetchInterval: (q) => (q.state.data?.some((x) => x.status.state === 'starting' || x.status.state === 'down') ? 4_000 : 10_000),
+  });
+}
+export function useTunnelMeta() {
+  return useQuery({ queryKey: qk.tunnelMeta, queryFn: () => api<TunnelMeta>('/tunnels/meta'), staleTime: Infinity });
+}
+export function useSaveTunnel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: number | null; body: Partial<TunnelInput> }) =>
+      id ? api<Tunnel>(`/tunnels/${id}`, { method: 'PATCH', body }) : api<Tunnel>('/tunnels', { method: 'POST', body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: qk.tunnels });
+      qc.invalidateQueries({ queryKey: ['users', 'links'] });
+    },
+  });
+}
+export function useDeleteTunnel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api(`/tunnels/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.tunnels }),
   });
 }
 

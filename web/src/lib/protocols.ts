@@ -269,6 +269,8 @@ export function inboundDefaults(p: Protocol): InboundInput {
     settings: emptySettings(),
     node_ids: [],
     serve_main: true,
+    tunnel_id: 0,
+    tunnel_port: 0,
   };
   const st = (x: Partial<InboundSettings>) => ({ ...base.settings, ...x });
   switch (p) {
