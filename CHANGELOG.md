@@ -2,6 +2,16 @@
 
 Each release's notes, Persian first. Older releases: https://github.com/veilonhq/veilon/releases
 
+## Unreleased
+
+### فارسی
+
+- منوی **بیشتر** در موبایل حالا داخل صفحه جا می شود: ارتفاعش به فضای بین نوار پایین و بالای صفحه (با ناحیه امن) محدود است و فهرست گزینه ها اسکرول می خورد، تا بالاترین گزینه هم در دسترس باشد؛ انتخاب زبان و پوسته پایین منو همیشه دیده می شود.
+
+### English
+
+- The mobile **More** menu now fits the screen: its height is capped to the space between the bottom bar and the top of the screen (safe area included) and the item list scrolls, so the top item is reachable again; the language and theme switches at the bottom stay visible.
+
 ## v0.3.16 (2026-11-30)
 
 ### فارسی

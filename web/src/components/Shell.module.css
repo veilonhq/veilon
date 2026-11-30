@@ -301,7 +301,21 @@
   gap: 2px;
   transform-origin: bottom center;
 }
+.moreList {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
 .moreItem {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -331,6 +345,7 @@
   color: var(--accent-ink);
 }
 .moreToggles {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   border-top: 1px solid var(--line);

@@ -86,7 +86,11 @@ function useAnchor(ref: React.RefObject<HTMLElement>, open: boolean, side: 'abov
       if (!r) return;
       const rtl = document.documentElement.dir === 'rtl';
       const edge = rtl ? { left: Math.max(8, r.left) } : { right: Math.max(8, window.innerWidth - r.right) };
-      setPos(side === 'above' ? { position: 'fixed', bottom: window.innerHeight - r.top + 10, ...edge } : { position: 'fixed', top: r.bottom + 8, ...edge });
+      // 'above' (the More sheet over the dock) is capped to the room
+      // between the dock and the top of the screen (safe area included), so
+      // a long list scrolls instead of running off the top.
+      const cap = `calc(${Math.max(0, Math.round(r.top) - 10)}px - max(8px, env(safe-area-inset-top)))`;
+      setPos(side === 'above' ? { position: 'fixed', bottom: window.innerHeight - r.top + 10, maxHeight: cap, ...edge } : { position: 'fixed', top: r.bottom + 8, ...edge });
     };
     place();
     window.addEventListener('resize', place);
@@ -244,6 +248,15 @@ function Dock() {
   }, [loc.pathname]);
   useOutside(more, [moreRef, morePop], () => setMore(false));
   const moreP = usePresence(more, 160);
+  const moreList = useRef<HTMLDivElement>(null);
+  // Bring the current page's item into view when the sheet opens on a short
+  // screen (the list scrolls; it starts at the top otherwise).
+  useLayoutEffect(() => {
+    if (!more) return;
+    const l = moreList.current;
+    const a = l?.querySelector<HTMLElement>('[data-active]');
+    if (l && a && (a.offsetTop < l.scrollTop || a.offsetTop + a.offsetHeight > l.scrollTop + l.clientHeight)) l.scrollTop = a.offsetTop - (l.clientHeight - a.offsetHeight) / 2;
+  }, [more, morePos]);
 
   return (
     <nav className={s.dockWrap} aria-label={t('nav.main')}>
@@ -287,14 +300,16 @@ function Dock() {
               data-closing={moreP.closing ? '' : undefined}
               onAnimationEnd={moreP.onAnimationEnd}
             >
-              {secondary.map((it) => (
-                <button key={it.to} role="menuitem" className={`${s.moreItem} ${isActive(it.to) ? s.moreActive : ''}`} onClick={() => nav(it.to)}>
-                  <span className={s.moreIcon}>
-                    <it.icon size={19} />
-                  </span>
-                  {t(it.key)}
-                </button>
-              ))}
+              <div className={s.moreList} ref={moreList}>
+                {secondary.map((it) => (
+                  <button key={it.to} role="menuitem" className={`${s.moreItem} ${isActive(it.to) ? s.moreActive : ''}`} data-active={isActive(it.to) ? '' : undefined} onClick={() => nav(it.to)}>
+                    <span className={s.moreIcon}>
+                      <it.icon size={19} />
+                    </span>
+                    {t(it.key)}
+                  </button>
+                ))}
+              </div>
               <div className={s.moreToggles}>
                 <ThemeLangToggles />
               </div>
