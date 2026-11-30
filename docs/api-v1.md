@@ -248,6 +248,15 @@ A node is another server running `veilon node`. The panel pushes the Xray config
 - Users' usage is the sum over the main server and all nodes; each node batch is counted exactly once (the batch id commits with the counters). A user's `ip_limit` counts the union of IPs on all servers, and the newest IPs over the limit are blocked for 3 minutes on the main server and on every node; speed limits are shaped on every server for its own connections. Both need node agents of v0.3.2 or newer; older nodes keep serving but neither report IPs nor apply bans and speed limits.
 - Audit actions: `node.create`, `node.update` (an edit of the node), `node.delete`, `node.install`, `node.update.requested`, `node.update.ok`, `node.update.failed` (agent updates).
 
+## Tunnels (sudo only)
+
+- `GET /tunnels` list with live status (up/down, latency, last error) per tunnel; secrets are never returned.
+- `GET /tunnels/meta` protocols, modes and what each carries (TCP/UDP).
+- `POST /tunnels` create: name, protocol, mode, entry and exit server (main or node id), ports (entry port → exit target, tcp/udp). 409 when a port is taken on that server (names the inbound or tunnel holding it).
+- `GET /tunnels/{id}`, `PATCH /tunnels/{id}`, `DELETE /tunnels/{id}` (409 while the tunnel serves inbounds).
+- Inbounds take `tunnel_id` and `tunnel_port` to be served through a tunnel; links then use the entry server's address and port.
+- Audit: `tunnel.create`, `tunnel.update`, `tunnel.delete`. Guide: [docs/en/tunnels.md](en/tunnels.md)
+
 ## Extensions (implemented beyond the original contract)
 - `GET /health` (no auth) → `{status:"ok", version, schema}`.
 - Every timestamp is RFC3339 UTC and may carry fractional seconds (e.g. `2026-11-06T16:19:17.594Z`).

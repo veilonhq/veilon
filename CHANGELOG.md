@@ -2,6 +2,18 @@
 
 Each release's notes, Persian first. Older releases: https://github.com/veilonhq/veilon/releases
 
+## Unreleased
+
+### فارسی
+
+- **تانل ها**: صفحه تازه **تانل ها** برای وصل کردن دو سرور (سرور اصلی یا نود) با Backhaul، Rathole، GOST یا Xray reverse؛ انتخاب پروتکل، سرور ورودی و خروجی و پورت ها، وضعیت زنده و تاخیر، قفل پورت مثل ورودی ها. در فرم ورودی گزینه **ارائه از طریق تانل** هست و لینک ها با آدرس و پورت سرور ورودی ساخته می شوند. نود ها به ایجنت نسخه جدید نیاز دارند. [راهنما](docs/fa/tunnels.md)
+- مهاجرت پایگاه داده: schema 15 (جدول tunnels و ستون های inbounds.tunnel_id و tunnel_port)، فقط افزودنی
+
+### English
+
+- **Tunnels**: a new **Tunnels** page connects two servers (main server or nodes) with Backhaul, Rathole, GOST or Xray reverse: pick the protocol, entry and exit servers and ports, with live status and latency and ports locked like inbounds. The inbound form gets **Serve through a tunnel**, and links use the entry server's address and port. Nodes need the new agent. [Guide](docs/en/tunnels.md)
+- Database migration: schema 15 (tunnels table, inbounds.tunnel_id and tunnel_port columns), additive only
+
 ## v0.3.15 (2026-11-21)
 
 ### فارسی
