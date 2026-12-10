@@ -66,6 +66,9 @@ type req struct {
 	cbID     string
 	msgID    int
 	answered bool
+	// note is a toast that came after the press was already answered
+	// (after progress): it is shown on top of the next screen instead.
+	note string
 }
 
 type handler func(r *req, a []string)
@@ -150,6 +153,10 @@ func (r *req) onMessage(m *Message) {
 
 // show draws a screen in place (or as a new message when there is none).
 func (r *req) show(v view) {
+	if r.note != "" {
+		v.text = r.note + "\n" + v.text
+		r.note = ""
+	}
 	if r.msgID != 0 {
 		err := r.cl.Edit(r.ctx, r.chat, r.msgID, v.text, v.kb)
 		if err == nil {
@@ -178,6 +185,10 @@ func (r *req) fresh(v view) {
 func (r *req) local(s string) string { return localize(s, r.b.langOf(r.chat)) }
 
 func (r *req) toast(text string) {
+	if r.cbID != "" && r.answered && text != "" && text != "⏳" {
+		r.note = text
+		return
+	}
 	if r.cbID == "" || r.answered {
 		return
 	}
@@ -476,10 +487,11 @@ func home(r *req, _ []string) {
 	text += T("\nیک بخش را انتخاب کنید:")
 	r.show(view{text: text, kb: Keyboard{
 		{btn(T("👥 کاربران"), "ul", 1), btn(T("📥 ورودی ها"), "il")},
-		{btn(T("🌐 نود ها"), "nl"), btn(T("📊 وضعیت سرور"), "sys")},
-		{btn(T("⬆️ بروزرسانی"), "upd"), btn(T("💾 پشتیبان"), "bk")},
-		{btn(T("🧭 تنظیمات Xray"), "xr"), btn(T("⚙️ تنظیمات پنل"), "ps")},
-		{btn(T("👤 ادمین ها"), "al"), btn(T("🗂 گزارش فعالیت"), "au", 1)},
+		{btn(T("🌐 نود ها"), "nl"), btn(T("🚇 تانل ها"), "tl")},
+		{btn(T("📊 وضعیت سرور"), "sys"), btn(T("⬆️ بروزرسانی"), "upd")},
+		{btn(T("💾 پشتیبان"), "bk"), btn(T("🧭 تنظیمات Xray"), "xr")},
+		{btn(T("⚙️ تنظیمات پنل"), "ps"), btn(T("👤 ادمین ها"), "al")},
+		{btn(T("🗂 گزارش فعالیت"), "au", 1)},
 		{btn(both("🌐 زبان: فارسی", "🌐 Language: English"), "langm")},
 	}})
 }
