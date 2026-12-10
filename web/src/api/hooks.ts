@@ -706,6 +706,13 @@ export function useSaveTunnel() {
     },
   });
 }
+export function useRestartTunnel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<Tunnel>(`/tunnels/${id}/restart`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.tunnels }),
+  });
+}
 export function useDeleteTunnel() {
   const qc = useQueryClient();
   return useMutation({

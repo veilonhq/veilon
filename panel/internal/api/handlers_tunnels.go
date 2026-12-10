@@ -166,6 +166,24 @@ func (s *Server) deleteTunnel(w http.ResponseWriter, r *http.Request, a *db.Admi
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
+// restartTunnel is POST /tunnels/{id}/restart: both ends start again.
+func (s *Server) restartTunnel(w http.ResponseWriter, r *http.Request, a *db.Admin) {
+	if !s.tunnelsOK(w) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.Tunnels.Restart(id)
+	if err != nil {
+		writeTunnelErr(w, err)
+		return
+	}
+	audit.Log(s.DB, a, "tunnel.restart", v.Name, s.clientIP(r))
+	writeJSON(w, 200, v)
+}
+
 // tunnelTraffic is GET /tunnels/{id}/traffic?days=30: the tunnel's traffic
 // per day (per hour for days <= 2) in the panel's timezone, counted on its
 // entry server.

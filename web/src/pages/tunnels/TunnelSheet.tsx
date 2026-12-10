@@ -1,7 +1,7 @@
-import { ArrowLeft, ArrowRight, Check, Loader2, Plus, Trash2, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Plus, RotateCw, Trash2, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/api/client';
-import { useDeleteTunnel, useSaveTunnel, useSettings } from '@/api/hooks';
+import { useDeleteTunnel, useRestartTunnel, useSaveTunnel, useSettings } from '@/api/hooks';
 import type { Inbound, Tunnel, TunnelForward, TunnelInput, TunnelProtocol, VNode } from '@/api/types';
 import { Field, Switch } from '@/components/misc';
 import { Sheet } from '@/components/Overlay';
@@ -66,6 +66,7 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
   const NextIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
   const save = useSaveTunnel();
   const del = useDeleteTunnel();
+  const restart = useRestartTunnel();
   const settings = useSettings();
   const editing = !!tunnel;
   const steps: Step[] = editing ? ['servers', 'ports', 'review'] : ['protocol', 'servers', 'ports', 'review'];
@@ -238,6 +239,16 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
     });
   };
 
+  const doRestart = async () => {
+    if (!tunnel) return;
+    const ok = await confirmAction({ title: t('tun.restartTitle', { name: tunnel.name }), body: t('tun.restartBody'), confirmLabel: t('tun.restart') });
+    if (!ok) return;
+    restart.mutate(tunnel.id, {
+      onSuccess: () => toast.success(t('tun.restarted')),
+      onError: (x) => toast.error(t('common.error'), (x as Error).message),
+    });
+  };
+
   const last = step === steps.length - 1;
   const busy = save.isPending;
   const carriesList = (pp: TunnelProtocol) => {
@@ -260,6 +271,12 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
             <button type="button" className="btn btn--danger-ghost" onClick={remove} style={{ marginInlineEnd: 'auto' }}>
               <Trash2 size={16} />
               {t('common.delete')}
+            </button>
+          )}
+          {editing && step === 0 && tunnel?.enabled && (
+            <button type="button" className="btn btn--ghost" onClick={doRestart} disabled={restart.isPending} title={t('tun.restartBody')}>
+              <RotateCw size={16} />
+              {t('tun.restart')}
             </button>
           )}
           {step > 0 ? (

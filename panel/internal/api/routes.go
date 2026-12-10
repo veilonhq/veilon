@@ -103,6 +103,7 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("GET /tunnels/{id}/traffic", s.sudo(s.tunnelTraffic))
 	m.HandleFunc("PATCH /tunnels/{id}", s.sudo(s.updateTunnel))
 	m.HandleFunc("DELETE /tunnels/{id}", s.sudo(s.deleteTunnel))
+	m.HandleFunc("POST /tunnels/{id}/restart", s.sudo(s.restartTunnel))
 	m.HandleFunc("GET /nodes", s.sudo(s.listNodes))
 	m.HandleFunc("POST /nodes", s.sudo(s.createNode))
 	m.HandleFunc("POST /nodes/sync", s.sudo(s.syncNodes))

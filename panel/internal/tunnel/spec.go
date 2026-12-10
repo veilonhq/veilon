@@ -132,6 +132,10 @@ type Options struct {
 	// ChiselKey is the Chisel server's key seed; ChiselFP its fingerprint.
 	ChiselKey string `json:"chisel_key,omitempty"`
 	ChiselFP  string `json:"chisel_fp,omitempty"`
+	// Restarts counts the admin's restarts of the tunnel: a new value
+	// changes both sides, so both ends start again (POST
+	// /tunnels/{id}/restart). Agents older than this field ignore it.
+	Restarts int64 `json:"restarts,omitempty"`
 }
 
 // Side is what one server runs for one tunnel.

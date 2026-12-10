@@ -189,6 +189,36 @@ func TestTunnelsAPI(t *testing.T) {
 	if o2.Token != o.Token || o2.NoisePrivate != o.NoisePrivate {
 		t.Fatal("secrets changed on rename")
 	}
+	// restart: both sides change (a new restart count), secrets kept;
+	// a disabled tunnel is refused
+	restarts := func() (int64, string) {
+		ss, _ := tun.Sides(0)
+		for _, x := range ss {
+			if x.ID == int64(tid) {
+				return x.Options.Restarts, x.Options.Token
+			}
+		}
+		return -1, ""
+	}
+	n0, _ := restarts()
+	if code, r, _ = c.do("POST", api+"/tunnels/"+ftoa(tid)+"/restart", nil); code != 200 || r["name"] != "T1b" {
+		t.Fatalf("restart %d %v", code, r)
+	}
+	if n1, tok := restarts(); n0 < 0 || n1 != n0+1 || tok != o.Token {
+		t.Fatalf("restart count %d -> %d, token kept %v", n0, n1, tok == o.Token)
+	}
+	if code, r, _ = c.do("POST", api+"/tunnels/9999/restart", nil); code != 404 {
+		t.Fatalf("restart missing %d %v", code, r)
+	}
+	if code, r, _ = c.do("PATCH", api+"/tunnels/"+ftoa(tid), map[string]any{"enabled": false}); code != 200 {
+		t.Fatalf("disable %d %v", code, r)
+	}
+	if code, r, _ = c.do("POST", api+"/tunnels/"+ftoa(tid)+"/restart", nil); code != 400 {
+		t.Fatalf("restart disabled %d %v", code, r)
+	}
+	if code, r, _ = c.do("PATCH", api+"/tunnels/"+ftoa(tid), map[string]any{"enabled": true}); code != 200 {
+		t.Fatalf("enable %d %v", code, r)
+	}
 	if code, r, _ = c.do("PATCH", api+"/inbounds/"+ftoa(vt), map[string]any{"tunnel_id": 0}); code != 200 {
 		t.Fatalf("off tunnel %d %v", code, r)
 	}

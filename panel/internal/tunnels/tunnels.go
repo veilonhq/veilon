@@ -739,6 +739,29 @@ func (s *Service) Delete(id int64) error {
 	return nil
 }
 
+// Restart starts both ends of an enabled tunnel again (its processes and
+// connections), for example after a network problem on one of the servers.
+func (s *Service) Restart(id int64) (*View, error) {
+	var t db.Tunnel
+	if err := s.DB.First(&t, id).Error; err != nil {
+		return nil, ErrNotFound
+	}
+	if !t.Enabled {
+		return nil, verr("enabled", "the tunnel is off; turn it on instead")
+	}
+	o := loadOptions(&t)
+	o.Restarts++
+	b, err := json.Marshal(o)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.DB.Model(&db.Tunnel{}).Where("id = ?", id).Updates(map[string]any{"options": string(b), "updated_at": time.Now().UTC()}).Error; err != nil {
+		return nil, err
+	}
+	s.changed()
+	return s.Get(id)
+}
+
 // NodeInUse rejects deleting a node that is an end of a tunnel.
 func (s *Service) NodeInUse(nodeID int64) error {
 	var ts []db.Tunnel

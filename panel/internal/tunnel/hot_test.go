@@ -30,6 +30,11 @@ func TestHotKeyIgnoresTCPForwardsOnly(t *testing.T) {
 	if hotKey(more) == hotKey(peer) {
 		t.Fatal("a peer change must restart the tool")
 	}
+	rs := more
+	rs.Options.Restarts = 1
+	if hotKey(more) == hotKey(rs) {
+		t.Fatal("a restart must restart the tool")
+	}
 	if !hotCapable(Hy2) || hotCapable(TUIC) || hotCapable(Backhaul) {
 		t.Fatal("hot capable list")
 	}
