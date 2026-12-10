@@ -2,6 +2,20 @@
 
 Each release's notes, Persian first. Older releases: https://github.com/veilonhq/veilon/releases
 
+## Unreleased
+
+### فارسی
+
+- **شمارنده ترافیک تانل**: هر تانل ترافیکی را که می برد، به تفکیک پورت، روی سرور ورودی می شمارد (آپلود و دانلود). کارت تانل مجموع را نشان می دهد و جزئیات تانل نمودار ساعتی یا روزانه تا 31 روز و سهم هر پورت را. شمارش با nftables در کرنل است و برای همه پروتکل ها یکسان کار می کند؛ روی سرور ورودی `nft` و ایجنت جدید لازم است. [راهنما](docs/fa/tunnels.md)
+- **پروتکل های تازه تانل**: frp (tcp، kcp، websocket)، Chisel (tls، ws)، Hysteria 2 (quic، salamander)، TUIC (با sing-box)، kcptun (رله GOST روی KCP) و udp2raw (faketcp، udp، icmp)، و تانل SSH داخل خود Veilon. همه TCP می برند و همه جز SSH، UDP هم؛ IP واقعی کاربر برای همه کار می کند. نسخه ابزار ها ثابت است و با sha256 بررسی می شود. نود ها برای این پروتکل ها ایجنت جدید لازم دارند (قابلیت `tunnel_more`)؛ udp2raw روی هر دو سرور root و `iptables` لازم دارد. [راهنما](docs/fa/tunnels.md)
+- مهاجرت پایگاه داده: schema 17 (جدول های tunnel_totals و tunnel_traffic)، فقط افزودنی
+
+### English
+
+- **Tunnel traffic counter**: each tunnel counts what it carries, per port, on its entry server (upload and download). The card shows the totals and the tunnel's detail an hourly or daily chart up to 31 days and each port's share. Counted in the kernel with nftables, the same for every protocol; needs `nft` on the entry server and the new agent. API: `traffic` on each tunnel and `GET /tunnels/{id}/traffic`. [Guide](docs/en/tunnels.md)
+- **New tunnel protocols**: frp (tcp, kcp, websocket), Chisel (tls, ws), Hysteria 2 (quic, salamander), TUIC (sing-box), kcptun (GOST relay over KCP) and udp2raw (faketcp, udp, icmp), plus an SSH tunnel built into Veilon. All carry TCP and all but SSH carry UDP too; the real client IP works on all of them. Tool versions are pinned and checked by sha256. Nodes need the new agent for these protocols (cap `tunnel_more`); udp2raw needs root and `iptables` on both servers. [Guide](docs/en/tunnels.md)
+- Database migration: schema 17 (tunnel_totals and tunnel_traffic tables), additive only
+
 ## v0.3.17 (2026-12-10)
 
 ### فارسی

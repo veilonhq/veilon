@@ -254,9 +254,12 @@ A node is another server running `veilon node`. The panel pushes the Xray config
 
 ## Tunnels (sudo only)
 
-- `GET /tunnels` list with live status (up/down, latency, last error) per tunnel; secrets are never returned.
-- `GET /tunnels/meta` protocols, modes and what each carries (TCP/UDP).
+- `GET /tunnels` list with live status (up/down, latency, last error) per tunnel; secrets are never returned. Each tunnel carries `traffic: {up, down, forwards:[{listen, proto, up, down}]}`, all-time bytes counted on the entry server (`up` = from clients into the entry port, `down` = back to them; IP packet bytes, headers included).
+- `GET /tunnels/meta` protocols with `transports` (first = default), `version` (pinned tool version, `""` for built-in), `tcp` / `udp` (transports that carry each) and `control_on` (which side listens, per GOST mode: `entry`, `exit` or `""`).
+- Protocols: `backhaul`, `rathole`, `gost` (`mode` relay|forward), `xray_reverse`, and from this version `frp` (tcp, kcp, websocket), `chisel` (tls, ws), `hysteria2` (quic, salamander), `tuic` (quic), `kcptun` (fast3, fast2, fast, normal), `udp2raw` (faketcp, udp, icmp), `ssh` (ssh). The transport goes in `options.transport`.
 - `POST /tunnels` create: name, protocol, mode, entry and exit server (main or node id), ports (entry port → exit target, tcp/udp). 409 when a port is taken on that server (names the inbound or tunnel holding it).
+- `GET /tunnels/{id}/traffic?days=30` → `{days, bucket, points:[{t, up, down}], up, down, forwards:[{listen, proto, up, down}], total}`: the tunnel's traffic history in the panel's timezone, `bucket` `hour` for `days` 1-2 and `day` up to 31 (400 outside 1-31, 404 for an unknown tunnel); `up`/`down`/`forwards` cover the window, `total` is the all-time `traffic` above. Deleting a tunnel deletes its counts. Counting needs `nft` on the entry server.
+- Node agents announce `tunnel` (runs tunnels), `tunnel_real_ip` (real client IP) and `tunnel_more` (the protocols added in this version) in `caps`; a node without `tunnel_more` is not sent frp, Chisel, Hysteria 2, TUIC, kcptun, udp2raw or SSH tunnels and the tunnel shows that the node needs an update.
 - `GET /tunnels/{id}`, `PATCH /tunnels/{id}`, `DELETE /tunnels/{id}` (409 while the tunnel serves inbounds).
 - Inbounds take `tunnel_id` and `tunnel_port` to be served through a tunnel; links then use the entry server's address and port.
 - Audit: `tunnel.create`, `tunnel.update`, `tunnel.delete`. Guide: [docs/en/tunnels.md](en/tunnels.md)

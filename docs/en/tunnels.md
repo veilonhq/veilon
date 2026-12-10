@@ -6,7 +6,9 @@ A tunnel connects two servers (the main server or any node): clients connect to 
 
 - Both ends must be the main server or an enrolled node. Add the entry server first under **More → Nodes → Add node**; a node with no inbounds works.
 - Nodes need the new agent; older agents show "needs agent update".
-- Servers must reach GitHub to download the tunnel tools (or set `VEILON_TUNNEL_MIRROR` to a mirror). Open the tunnel and forwarded ports in your cloud firewall too.
+- Servers must reach GitHub to download the tunnel tools (or set `VEILON_TUNNEL_MIRROR` to a mirror). Open the tunnel and forwarded ports in your cloud firewall too (UDP for frp kcp, Hysteria 2, TUIC, kcptun and udp2raw udp; udp2raw faketcp needs the TCP port, icmp needs ICMP).
+- The newer protocols (frp, Chisel, Hysteria 2, TUIC, kcptun, udp2raw, SSH) need the agent from this version on both nodes; an older agent shows "needs an update" and does not run them.
+- udp2raw needs root and `iptables` on both servers. The traffic counter needs `nft` on the entry server.
 
 ## Protocols
 
@@ -16,15 +18,40 @@ A tunnel connects two servers (the main server or any node): clients connect to 
 | Rathole | noise, tcp | TCP and UDP |
 | GOST | relay over tls, mtls, wss, tcp, and plain forward | TCP and UDP |
 | Xray reverse | reality, tls, none | TCP |
+| frp | tcp, kcp, websocket (always TLS) | TCP and UDP |
+| Chisel | tls, ws (SSH-encrypted inside) | TCP and UDP |
+| Hysteria 2 | quic, salamander (obfuscated QUIC) | TCP and UDP |
+| TUIC | quic (sing-box) | TCP and UDP |
+| kcptun | fast3, fast2, fast, normal (GOST relay over KCP, AES) | TCP and UDP |
+| udp2raw | faketcp, udp, icmp (GOST KCP inside udp2raw, AES) | TCP and UDP |
+| SSH | ssh (built into Veilon, nothing to download) | TCP |
 
-Tool versions are pinned and checked by sha256 (Backhaul v0.7.2, Rathole v0.5.0, GOST v3.3.3). Xray reverse uses the server's own Xray (VLESS reverse). GOST forward and Xray "none" are unencrypted.
+Tool versions are pinned and checked by sha256 (Backhaul v0.7.2, Rathole v0.5.0, GOST v3.3.3, frp v0.72.0, Chisel v1.12.0, Hysteria v2.14.0, sing-box v1.14.4, udp2raw 20261129.0). Xray reverse uses the server's own Xray (VLESS reverse). GOST forward and Xray "none" are unencrypted.
+
+Which side listens: Backhaul, Rathole, Xray reverse and frp listen on the entry server and the exit dials in (handy when the exit cannot accept connections). GOST relay, Chisel, Hysteria 2, TUIC, kcptun, udp2raw and SSH listen on the exit server and the entry dials out.
+
+Notes on the newer protocols:
+- **frp**: the exit runs frpc and registers each port on the entry's frps; only this tunnel's ports may be opened there.
+- **Chisel**: the exit's key fingerprint is pinned and each tunnel has its own user.
+- **Hysteria 2 / TUIC**: QUIC over UDP; salamander hides the QUIC handshake. The exit only lets the tunnel reach its own targets.
+- **kcptun**: KCP over UDP, good on lossy links; fast3 is the most aggressive mode.
+- **udp2raw**: wraps the KCP stream as fake TCP, plain UDP or ICMP, for networks that throttle or block UDP.
+- **SSH**: the exit runs an SSH server on the tunnel port that accepts only the entry's key and only opens the tunnel's own targets; the entry pins the exit's host key.
 
 ## Create a tunnel
 
 1. **More → Tunnels → New tunnel**.
 2. Pick the protocol, the entry server and the exit server.
 3. Add ports: entry port → target port on the exit server. Ports are locked per server like inbound ports.
-4. The card shows status, latency and ports. "Up" means the panel really reached this tunnel's exit through it.
+4. The card shows status, latency, ports and traffic. "Up" means the panel really reached this tunnel's exit through it.
+
+## Traffic counter
+
+Each tunnel counts what it carries, per port, on its entry server: **upload** is what clients send in, **download** what goes back to them. The card shows the totals, and the tunnel's detail shows a chart (per hour for the last 1-2 days, per day up to 31 days, in the panel's timezone) and each port's share.
+
+- Counted in the kernel with nftables (`table inet veilon_tunnels`), below every tool, so it works the same for every protocol and does not touch the traffic itself. The counts are IP packet bytes, headers included, so they run about 0.2-1% above the payload.
+- It needs `nft` on the entry server and an agent from this version; without them the tunnel works and the counter stays at zero.
+- Deleting a tunnel deletes its counts. User traffic is still counted on the inbound, separately.
 
 ## Serve an inbound through a tunnel
 
@@ -42,6 +69,10 @@ Inbounds served through a tunnel get their clients' real IP (PROXY protocol v2),
 | Backhaul tcp, tcpmux, wsmux, wssmux | yes (Backhaul's own `proxy_protocol` when every TCP port of the tunnel carries the real IP, otherwise Veilon's relay) |
 | Backhaul ws, wss | yes (Veilon's relay on the entry server) |
 | Rathole (noise, tcp) | yes (Veilon's relay on the entry server) |
+| frp (tcp, kcp, websocket) | yes (frp's own PROXY protocol) |
+| Chisel, Hysteria 2, TUIC | yes (Veilon's relay on the entry server) |
+| kcptun, udp2raw | yes (GOST's own PROXY protocol) |
+| SSH | yes (the PROXY header goes first in each SSH channel) |
 
 - **Both ends must be updated.** Real IP turns on for a tunnel only when the agents on both its servers are on a version that supports it (the main server always does). Until then the tunnel works as before, and the tunnel and inbound forms name the servers that still need the update.
 - On the exit server a real-IP inbound listens on `127.0.0.1` only, so it is **no longer reachable directly** on the exit server's public port; users connect through the entry server (their links already point there).
@@ -50,7 +81,8 @@ Inbounds served through a tunnel get their clients' real IP (PROXY protocol v2),
 
 ## Limits
 
-- No per-tunnel traffic counter; user traffic is counted on the inbound.
+- The traffic counter counts on the entry server only, per port; it does not split by user (user traffic is counted on the inbound).
+- After a change that restarts both ends (adding or editing a port, an inbound served through the tunnel), QUIC and KCP tunnels (Hysteria 2, TUIC, frp kcp, kcptun, udp2raw) can take a few seconds to carry traffic again.
 - With GOST forward, and for UDP, sing-box, MTProto and AmneziaWG inbounds, the exit server sees the tunnel's address, so IP limits and the IP log are off for them (see Real client IP).
 - A tunnel that serves inbounds cannot be deleted or moved to other servers.
 
