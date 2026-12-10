@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carries, controlOn, inboundHolder, tunnelHolder, TRANSPORTS } from '../src/lib/tunnels.ts';
+import { carries, controlOn, inboundHolder, realIPCapable, realIPWhy, tunnelHolder, TRANSPORTS } from '../src/lib/tunnels.ts';
 
 test('transports and what they carry mirror the server', () => {
   assert.deepEqual(TRANSPORTS.backhaul, ['tcp', 'tcpmux', 'ws', 'wsmux', 'wss', 'wssmux', 'udp']);
@@ -37,4 +37,18 @@ test('inbound holders by server', () => {
   assert.equal((inboundHolder(ibs, 3, 443) as { remark: string } | null)?.remark, 'N');
   assert.equal(inboundHolder(ibs, 4, 443), null);
   assert.equal(inboundHolder(ibs, 0, 443, 1), null);
+});
+
+test('real client IP through a tunnel mirrors tunnels.InboundRealIP', () => {
+  assert.equal(realIPCapable('gost', 'forward'), false);
+  assert.equal(realIPCapable('gost', 'relay'), true);
+  assert.equal(realIPCapable('rathole'), true);
+  const ib = { xray: true, users: true, tcp: true };
+  const tun = (protocol: 'gost' | 'rathole', mode?: string, ready = true) => ({ protocol, options: { transport: 'tcp', mode }, real_ip: { capable: true, ready } });
+  assert.equal(realIPWhy(tun('rathole'), ib), '');
+  assert.equal(realIPWhy(tun('gost', 'forward'), ib), 'gost_forward');
+  assert.equal(realIPWhy(tun('rathole'), { ...ib, xray: false }), 'engine');
+  assert.equal(realIPWhy(tun('rathole'), { ...ib, users: false }), 'no_users');
+  assert.equal(realIPWhy(tun('rathole'), { ...ib, tcp: false }), 'udp');
+  assert.equal(realIPWhy(tun('rathole', undefined, false), ib), 'agent');
 });

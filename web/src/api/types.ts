@@ -564,7 +564,12 @@ export interface TunnelForward {
   proto: 'tcp' | 'udp';
   /** set on forwards the panel adds for an inbound served through the tunnel */
   inbound_id?: number;
+  /** read-only: the client's real IP goes to the inbound (PROXY protocol) */
+  real_ip?: boolean;
 }
+
+/** Why an inbound served through a tunnel does not see the clients' real IP. */
+export type RealIPWhy = '' | 'gost_forward' | 'udp' | 'engine' | 'no_users' | 'agent';
 
 export interface TunnelSideStatus {
   id: number;
@@ -592,7 +597,9 @@ export interface Tunnel {
   probe_port: number;
   options: { transport: string; mode?: string; sni?: string; pool?: number; mux_con?: number; nodelay?: boolean | null; cert_sha256?: string; user?: string; noise_public?: string; reality_public?: string; short_id?: string };
   forwards: TunnelForward[];
-  inbounds: { id: number; remark: string; port: number; tunnel_port: number }[];
+  inbounds: { id: number; remark: string; port: number; tunnel_port: number; real_ip: boolean; real_ip_why?: RealIPWhy }[];
+  /** whether the tunnel can pass the clients' real IP to its inbounds */
+  real_ip?: { capable: boolean; ready: boolean; needs_update?: string[] };
   enabled: boolean;
   created_at: string;
   status: {

@@ -2,7 +2,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Check, KeyRound, Loader2, Lock, S
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { genRealityKeys, genVlessEncKeys, genWgKeys, useCerts, useInbounds, useNodes, useSaveInbound, useSettings, useTunnels } from '@/api/hooks';
-import { carries, tunnelHolder } from '@/lib/tunnels';
+import { carries, realIPWhy, tunnelHolder } from '@/lib/tunnels';
 import { ApiError } from '@/api/client';
 import { hopClash, portClash, type HopClash, type PortClash } from '@/lib/portConflict';
 import type { AwgParams, Inbound, InboundAdvanced, InboundInput, InboundSettings, Network, Protocol, Security, VlessEnc, VNode } from '@/api/types';
@@ -223,6 +223,8 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
   // Tunnels an inbound of this protocol can run behind (its exit server must be able to run it).
   const tunnels = (tunnelsQ.data ?? []).filter((x) => x.exit_node_id === 0 || nodeCapable(d.protocol));
   const viaTunnel = d.tunnel_id ? (tunnelsQ.data ?? []).find((x) => x.id === d.tunnel_id) ?? null : null;
+  // Whether this inbound would see its clients' real IP through the tunnel.
+  const tunnelRealIP = viaTunnel ? realIPWhy(viaTunnel, { xray: engineOf(d.protocol) === 'xray', users: hasUsers(d.protocol), tcp: transportsOf(d).tcp }) : '';
   const mainXray = useXrayInfo(false).data?.status.version;
   // "where it runs": main server, or nodes (multi-select). Inbounds placed
   // on a node by an older version also keep the main server; that is shown
@@ -616,9 +618,10 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     const st = d.settings;
     if (viaTunnel) {
       reviewRows.push([t('inb.viaTunnel'), `${viaTunnel.name} · ${n(d.tunnel_port || d.port, { useGrouping: false })}`]);
+      if (hasUsers(p)) reviewRows.push([t('tun.realIP'), tunnelRealIP ? t('tun.realIPNo') : t('tun.realIPYes')]);
     } else if (nodes.length > 0 && nodeCapable(p)) {
       const picked = onNodes ? nodes.filter((x) => d.node_ids.includes(x.id)).map((x) => x.name) : [];
-      reviewRows.push([t('inb.runsOn'), picked.length ? (d.serve_main && legacyBoth ? [t('inb.runMain'), ...picked] : picked).join('، ') : t('inb.runMain')]);
+      reviewRows.push([t('inb.runsOn'), picked.length ? (d.serve_main && legacyBoth ? [t('inb.runMain'), ...picked] : picked).join(lang === 'fa' ? '، ' : ', ') : t('inb.runMain')]);
     }
     reviewRows.push([
       t('inb.engine'),
@@ -818,6 +821,11 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                         aria-invalid={!!err('tunnel_port')}
                       />
                     </Field>
+                  )}
+                  {viaTunnel && hasUsers(p) && (
+                    <p className={s.note} role="note" data-real-ip={tunnelRealIP || 'on'}>
+                      {tunnelRealIP ? t(`inb.realIP.${tunnelRealIP}`, { names: (viaTunnel.real_ip?.needs_update ?? []).join(lang === 'fa' ? '، ' : ', ') }) : t('inb.realIP.on')}
+                    </p>
                   )}
                 </div>
               )}

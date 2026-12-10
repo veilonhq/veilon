@@ -2,7 +2,7 @@
 // which transports each protocol has, what each carries, and where the
 // tunnel port lives. Port checks mirror panel/internal/tunnels (a tunnel's
 // ports are locked per server against inbounds and other tunnels).
-import type { Inbound, Tunnel, TunnelProtocol } from '@/api/types';
+import type { Inbound, RealIPWhy, Tunnel, TunnelProtocol } from '@/api/types';
 
 export const TUNNEL_PROTOCOLS: TunnelProtocol[] = ['backhaul', 'rathole', 'gost', 'xray_reverse'];
 
@@ -59,4 +59,31 @@ export function inboundServers(ib: Pick<Inbound, 'serve_main' | 'node_ids'>): nu
 /** The inbound on `server` using `port`, apart from `selfInbound`. */
 export function inboundHolder(inbounds: Inbound[], server: number, port: number, selfInbound?: number): Inbound | null {
   return inbounds.find((ib) => ib.id !== selfInbound && ib.protocol !== 'tun' && ib.port === port && inboundServers(ib).includes(server)) ?? null;
+}
+
+/** Whether a tunnel of this protocol (and GOST mode) can pass the clients'
+ * real IP (mirrors tunnel.RealIPCapable): GOST forward reaches the inbound
+ * on the exit's public port, where a PROXY header could be forged. */
+export function realIPCapable(p: TunnelProtocol, mode?: string): boolean {
+  return p !== 'gost' || mode !== 'forward';
+}
+
+/** What realIPWhy needs to know about the inbound (from lib/protocols:
+ * engineOf, hasUsers, transportsOf), passed in so this file has no runtime
+ * imports. */
+export interface RealIPInbound {
+  xray: boolean;
+  users: boolean;
+  tcp: boolean;
+}
+
+/** Why an inbound served through tunnel `t` would not see its clients' real
+ * IP ('' = it does), mirroring tunnels.InboundRealIP. */
+export function realIPWhy(t: Pick<Tunnel, 'protocol' | 'options' | 'real_ip'>, ib: RealIPInbound): RealIPWhy {
+  if (!realIPCapable(t.protocol, t.options.mode)) return 'gost_forward';
+  if (!ib.xray) return 'engine';
+  if (!ib.users) return 'no_users';
+  if (!ib.tcp) return 'udp';
+  if (t.real_ip && !t.real_ip.ready) return 'agent';
+  return '';
 }

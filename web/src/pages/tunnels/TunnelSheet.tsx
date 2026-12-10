@@ -7,7 +7,7 @@ import { Field, Switch } from '@/components/misc';
 import { Sheet } from '@/components/Overlay';
 import { Select } from '@/components/Select';
 import { useI18n, type MessageKey } from '@/i18n';
-import { carries, controlOn, inboundHolder, TRANSPORTS, TUNNEL_PROTOCOLS, tunnelHolder } from '@/lib/tunnels';
+import { carries, controlOn, inboundHolder, realIPCapable, TRANSPORTS, TUNNEL_PROTOCOLS, tunnelHolder } from '@/lib/tunnels';
 import { okNodeAddr } from '../nodes/NodeSheet';
 import { confirmAction, toast } from '@/store/feedback';
 import u from '../users/Users.module.css';
@@ -48,7 +48,7 @@ function blank(nodes: VNode[]): TunnelInput {
 }
 
 export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, onCreated }: Props) {
-  const { t, n, dir } = useI18n();
+  const { t, n, dir, lang } = useI18n();
   const BackIcon = dir === 'rtl' ? ArrowRight : ArrowLeft;
   const NextIcon = dir === 'rtl' ? ArrowLeft : ArrowRight;
   const save = useSaveTunnel();
@@ -196,7 +196,7 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
         onError: (x) => {
           if (x instanceof ApiError && x.code === 'in_use') {
             const list = (x.details?.inbounds as string[] | undefined) ?? [];
-            setServerErr(list.length ? t('tun.inUse', { list: list.join('، ') }) : x.message);
+            setServerErr(list.length ? t('tun.inUse', { list: list.join(lang === 'fa' ? '، ' : ', ') }) : x.message);
             return;
           }
           setServerErr((x as Error).message);
@@ -217,7 +217,7 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
       onError: (x) => {
         if (x instanceof ApiError && x.code === 'in_use') {
           const list = (x.details?.inbounds as string[] | undefined) ?? [];
-          toast.error(t('common.error'), t('tun.inUse', { list: list.join('، ') }));
+          toast.error(t('common.error'), t('tun.inUse', { list: list.join(lang === 'fa' ? '، ' : ', ') }));
           return;
         }
         toast.error(t('common.error'), (x as Error).message);
@@ -361,6 +361,15 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
               </Field>
             )}
             {mode === 'forward' && <p className={s.warn}>{t('tun.forwardWarn')}</p>}
+            {mode === 'forward' ? (
+              <p className={s.warn} role="note" data-real-ip="off">
+                {t('tun.realIPOffForward')}
+              </p>
+            ) : (
+              <p className={s.note} role="note" data-real-ip="on">
+                {t('tun.realIPOn')}
+              </p>
+            )}
             {mode !== 'forward' && (
               <Field label={t('tun.transport')}>
                 <div className="seg seg--wrap" role="radiogroup" aria-label={t('tun.transport')}>
@@ -479,6 +488,14 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
                 [t('tun.entry'), srvName(d.entry_node_id) + (d.entry_address ? ` (${d.entry_address})` : '')],
                 [t('tun.exit'), srvName(d.exit_node_id) + (d.exit_address ? ` (${d.exit_address})` : '')],
                 [t('tun.control'), ctrlOn ? (d.control_port ? String(d.control_port) : '—') : t('tun.controlNone')],
+                [
+                  t('tun.realIP'),
+                  !realIPCapable(p, mode)
+                    ? t('tun.realIPNo')
+                    : tunnel?.real_ip && !tunnel.real_ip.ready && tunnel.real_ip.needs_update?.length
+                      ? t('tun.realIPAfter', { names: tunnel.real_ip.needs_update.join(lang === 'fa' ? '، ' : ', ') })
+                      : t('tun.realIPYes'),
+                ],
                 [t('tun.ports'), d.forwards.length + autoFwds.length ? [...d.forwards, ...autoFwds].map((f) => `${f.listen} → ${f.target && f.target !== '127.0.0.1' ? f.target + ':' : ''}${f.target_port}/${f.proto}`).join('  ') : t('tun.noPorts')],
               ] as [string, string][]
             ).map(([k, v]) => (
