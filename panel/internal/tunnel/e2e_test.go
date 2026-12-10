@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,7 +36,7 @@ func freePort(t *testing.T) int {
 func installBins(t *testing.T, src, dir string) *Bins {
 	b := &Bins{Dir: dir}
 	for name, tool := range Tools {
-		data, err := os.ReadFile(filepath.Join(src, tool.Bin))
+		data, err := os.ReadFile(filepath.Join(src, name))
 		if err != nil {
 			t.Skipf("%s missing: %v", name, err)
 		}
@@ -117,14 +118,29 @@ func TestE2ELoopback(t *testing.T) {
 		{Rathole, "noise", ""}, {Rathole, "tcp", ""},
 		{GOST, "tls", "relay"}, {GOST, "mtls", "relay"}, {GOST, "wss", "relay"}, {GOST, "tcp", "relay"}, {GOST, "", "forward"},
 		{XrayRev, "reality", ""}, {XrayRev, "tls", ""}, {XrayRev, "none", ""},
+		{FRP, "tcp", ""}, {FRP, "kcp", ""}, {FRP, "websocket", ""},
+		{Chisel, "tls", ""}, {Chisel, "ws", ""},
+		{Hy2, "quic", ""}, {Hy2, "salamander", ""},
+		{TUIC, "quic", ""},
+		{KCP, "fast3", ""}, {KCP, "normal", ""},
+		{UDP2Raw, "faketcp", ""}, {UDP2Raw, "udp", ""}, {UDP2Raw, "icmp", ""},
+		{SSH, "ssh", ""},
 	}
 	echoHost = "127.0.0.2"
-	defer func() { echoHost = "127.0.0.1" }()
+	frpBindAddr = "127.0.0.1"
+	defer func() { echoHost, frpBindAddr = "127.0.0.1", "0.0.0.0" }()
+	only := os.Getenv("VEILON_TUNNEL_TEST_ONLY")
 	tp, up, up2 := tcpTarget(t), udpTarget(t, "127.0.0.1"), udpTarget(t, "127.0.0.2")
 	for i, c := range cases {
 		c := c
 		name := c.proto + "-" + c.transport + c.mode
 		t.Run(name, func(t *testing.T) {
+			if only != "" && !strings.Contains(","+only+",", ","+c.proto+",") {
+				t.Skip("not in VEILON_TUNNEL_TEST_ONLY")
+			}
+			if c.proto == UDP2Raw && os.Geteuid() != 0 {
+				t.Skip("udp2raw needs root (raw sockets, iptables)")
+			}
 			if c.proto == XrayRev && c.transport == "reality" && os.Getenv("VEILON_TUNNEL_TEST_REALITY") == "" {
 				// Reality needs its target site reachable from the entry.
 				t.Log("reality runs against www.speedtest.net")
@@ -229,6 +245,79 @@ func TestE2ELoopback(t *testing.T) {
 						t.Fatal("udp forward: no answer")
 					}
 				}
+			}
+		})
+	}
+}
+
+// The exit lets a tunnel reach only its own targets: an entry that asks for
+// another one (a forward the exit does not list) gets nothing.
+func TestE2ETargetLock(t *testing.T) {
+	src := os.Getenv("VEILON_TUNNEL_TEST_BINS")
+	if src == "" {
+		t.Skip("VEILON_TUNNEL_TEST_BINS not set")
+	}
+	echoHost = "127.0.0.2"
+	defer func() { echoHost = "127.0.0.1" }()
+	tp, other := tcpTarget(t), tcpTarget(t)
+	for i, c := range []struct{ proto, transport string }{{Chisel, "tls"}, {Hy2, "quic"}, {TUIC, "quic"}, {SSH, "ssh"}} {
+		c := c
+		t.Run(c.proto, func(t *testing.T) {
+			base := t.TempDir()
+			bins := installBins(t, src, filepath.Join(base, "bin"))
+			o := Options{Transport: c.transport}
+			if err := o.Secrets(c.proto); err != nil {
+				t.Fatal(err)
+			}
+			ok, bad := freePort(t), freePort(t)
+			side := Side{ID: int64(300 + i), Protocol: c.proto, Peer: "127.0.0.1", ControlPort: freePort(t), ProbePort: freePort(t), Options: o,
+				Forwards: []Forward{{Listen: ok, Target: "127.0.0.1", TargetPort: tp, Proto: "tcp"}}}
+			entry, exit := side, side
+			entry.Role, exit.Role = RoleEntry, RoleExit
+			entry.Forwards = append(entry.Forwards, Forward{Listen: bad, Target: "127.0.0.1", TargetPort: other, Proto: "tcp"})
+			re := &Runner{Dir: filepath.Join(base, "entry"), Bins: bins, ProbeEvery: time.Hour}
+			rx := &Runner{Dir: filepath.Join(base, "exit"), Bins: bins, ProbeEvery: time.Hour}
+			defer re.Stop()
+			defer rx.Stop()
+			if err := rx.Apply([]Side{exit}); err != nil {
+				t.Fatal(err)
+			}
+			if err := re.Apply([]Side{entry}); err != nil {
+				t.Fatal(err)
+			}
+			try := func(port int) bool {
+				cn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 3*time.Second)
+				if err != nil {
+					return false
+				}
+				defer cn.Close()
+				_ = cn.SetDeadline(time.Now().Add(3 * time.Second))
+				_, _ = cn.Write([]byte("abc"))
+				b := make([]byte, 3)
+				_, err = io.ReadFull(cn, b)
+				return err == nil && string(b) == "ABC"
+			}
+			if c.proto == Chisel {
+				// Chisel refuses the whole client when one of its remotes
+				// is not allowed.
+				deadline := time.Now().Add(15 * time.Second)
+				for time.Now().Before(deadline) && !strings.Contains(fmt.Sprint(re.Logs(side.ID)), "denied") {
+					time.Sleep(500 * time.Millisecond)
+				}
+				if !strings.Contains(fmt.Sprint(re.Logs(side.ID)), "denied") || try(bad) {
+					t.Fatalf("chisel did not refuse: %v", re.Logs(side.ID))
+				}
+				return
+			}
+			deadline := time.Now().Add(20 * time.Second)
+			for time.Now().Before(deadline) && !try(ok) {
+				time.Sleep(500 * time.Millisecond)
+			}
+			if !try(ok) {
+				t.Fatalf("allowed forward does not work: %v", re.Logs(side.ID))
+			}
+			if try(bad) {
+				t.Fatal("the exit let the entry reach a target that is not the tunnel's")
 			}
 		})
 	}

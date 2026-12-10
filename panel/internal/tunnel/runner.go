@@ -307,19 +307,27 @@ func (r *Runner) runSide(ctx context.Context, l *live) {
 		r.set(l, func(st *Status) { st.Error = err.Error() })
 		return
 	}
-	for name, b := range plan.Proc.Files {
-		if err := writeFile(filepath.Join(dir, name), b); err != nil {
-			r.set(l, func(st *Status) { st.Error = err.Error() })
-			return
+	procs := []Proc{}
+	if plan.Proc.Tool != "" {
+		procs = append(procs, plan.Proc)
+	}
+	procs = append(procs, plan.Extra...)
+	for _, pr := range procs {
+		for name, b := range pr.Files {
+			if err := writeFile(filepath.Join(dir, name), b); err != nil {
+				r.set(l, func(st *Status) { st.Error = err.Error() })
+				return
+			}
 		}
 	}
+	idle := len(procs) == 0 && plan.Builtin == nil
 	if plan.EchoAddr != "" {
 		// The probe answer; retried while its port is busy.
 		go func() {
 			for {
 				e, err := StartEcho(plan.EchoAddr, plan.ProbeL4, l.side.Options.ProbeSecret)
 				if err == nil {
-					if plan.Proc.Tool == "" {
+					if idle {
 						r.set(l, func(st *Status) { st.Running, st.Error = true, "" })
 					}
 					<-ctx.Done()
@@ -349,17 +357,48 @@ func (r *Runner) runSide(ctx context.Context, l *live) {
 			})
 		}(sh)
 	}
-	if plan.Proc.Tool == "" {
+	if idle {
 		<-ctx.Done()
 		return
 	}
+	var wg sync.WaitGroup
+	for i, pr := range procs {
+		wg.Add(1)
+		go func(i int, pr Proc) {
+			defer wg.Done()
+			r.loop(ctx, l, func() error {
+				bin, ver, err := r.tool(ctx, pr.Tool)
+				if err != nil {
+					return err
+				}
+				if i == 0 {
+					r.set(l, func(st *Status) { st.Version = ver })
+				}
+				return r.runProc(ctx, l, bin, pr.Args, dir)
+			})
+		}(i, pr)
+	}
+	if plan.Builtin != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r.loop(ctx, l, func() error {
+				return plan.Builtin(ctx, func(line string) { r.addLog(l, line) }, func() {
+					r.set(l, func(st *Status) { st.Running, st.Error = true, "" })
+				})
+			})
+		}()
+	}
+	wg.Wait()
+	r.set(l, func(st *Status) { st.Running = false })
+}
+
+// loop runs one process (or Veilon's own tunnel) until ctx ends, restarting
+// it with a growing pause when it stops.
+func (r *Runner) loop(ctx context.Context, l *live, run func() error) {
 	fails := 0
 	for ctx.Err() == nil {
-		bin, ver, err := r.tool(ctx, plan.Proc.Tool)
-		if err == nil {
-			r.set(l, func(st *Status) { st.Version = ver })
-			err = r.runProc(ctx, l, bin, plan.Proc.Args, dir)
-		}
+		err := run()
 		if ctx.Err() != nil {
 			break
 		}
@@ -376,7 +415,6 @@ func (r *Runner) runSide(ctx context.Context, l *live) {
 		case <-time.After(d):
 		}
 	}
-	r.set(l, func(st *Status) { st.Running = false })
 }
 
 func (r *Runner) tool(ctx context.Context, name string) (bin, version string, err error) {

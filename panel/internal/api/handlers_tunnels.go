@@ -57,8 +57,8 @@ func (s *Server) tunnelMeta(w http.ResponseWriter, r *http.Request, a *db.Admin)
 	out := tunnelMeta{}
 	for _, p := range tunnel.Protocols {
 		tp := tunnelProto{ID: p, Transports: tunnel.Transports(p), TCP: []string{}, UDP: []string{}, ControlOn: map[string]string{}}
-		if t, ok := tunnel.Tools[p]; ok {
-			tp.Version = t.Version
+		if ts := tunnel.ProtocolTools[p]; len(ts) > 0 {
+			tp.Version = tunnel.Tools[ts[0]].Version
 		}
 		for _, tr := range tp.Transports {
 			if tunnel.Supports(p, tr, "tcp") {

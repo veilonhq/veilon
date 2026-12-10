@@ -195,7 +195,7 @@ func TestTunnelsAPI(t *testing.T) {
 	if code, r, _ = c.do("DELETE", api+"/tunnels/"+ftoa(tid), nil); code != 200 {
 		t.Fatalf("delete %d %v", code, r)
 	}
-	if code, r, _ = c.do("GET", api+"/tunnels/meta", nil); code != 200 || len(r["protocols"].([]any)) != 4 {
+	if code, r, _ = c.do("GET", api+"/tunnels/meta", nil); code != 200 || len(r["protocols"].([]any)) != 11 {
 		t.Fatalf("meta %d %v", code, r)
 	}
 }

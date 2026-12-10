@@ -35,8 +35,8 @@ func TestBinsChecksum(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(arc) }))
 	defer srv.Close()
 	sum := sha256.Sum256(arc)
-	Tools["faketool"] = Tool{Name: "faketool", Version: "v1", Bin: "faketool", Assets: map[string]Asset{"amd64": {srv.URL + "/x.tar.gz", hex.EncodeToString(sum[:])}}}
-	Tools["badtool"] = Tool{Name: "badtool", Version: "v1", Bin: "faketool", Assets: map[string]Asset{"amd64": {srv.URL + "/x.tar.gz", strings.Repeat("0", 64)}}}
+	Tools["faketool"] = Tool{Name: "faketool", Version: "v1", Bin: "faketool", Assets: map[string]Asset{"amd64": {URL: srv.URL + "/x.tar.gz", SHA256: hex.EncodeToString(sum[:])}}}
+	Tools["badtool"] = Tool{Name: "badtool", Version: "v1", Bin: "faketool", Assets: map[string]Asset{"amd64": {URL: srv.URL + "/x.tar.gz", SHA256: strings.Repeat("0", 64)}}}
 	defer delete(Tools, "faketool")
 	defer delete(Tools, "badtool")
 	b := &Bins{Dir: t.TempDir(), Arch: "amd64"}
@@ -56,7 +56,7 @@ func TestBinsChecksum(t *testing.T) {
 }
 
 func TestPinnedTools(t *testing.T) {
-	for _, n := range []string{Backhaul, Rathole, GOST} {
+	for _, n := range []string{Backhaul, Rathole, GOST, "frps", "frpc", "chisel", "hysteria", "sing-box", "udp2raw"} {
 		tl := Tools[n]
 		for _, a := range []string{"amd64", "arm64"} {
 			if as, ok := tl.Assets[a]; !ok || len(as.SHA256) != 64 || !strings.HasPrefix(as.URL, "https://github.com/") {

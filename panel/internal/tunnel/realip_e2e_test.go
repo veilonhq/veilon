@@ -79,14 +79,25 @@ func TestE2ERealIP(t *testing.T) {
 		{Rathole, "noise", "", true}, {Rathole, "tcp", "", false},
 		{GOST, "tls", "relay", true}, {GOST, "wss", "relay", false}, {GOST, "tcp", "relay", false},
 		{XrayRev, "tls", "", true}, {XrayRev, "none", "", false},
+		{FRP, "tcp", "", true}, {FRP, "websocket", "", false},
+		{Chisel, "tls", "", true}, {Hy2, "quic", "", true}, {TUIC, "quic", "", true},
+		{KCP, "fast3", "", true}, {UDP2Raw, "udp", "", true}, {SSH, "ssh", "", true},
 	}
 	echoHost = "127.0.0.2"
-	defer func() { echoHost = "127.0.0.1" }()
+	frpBindAddr = "127.0.0.1"
+	defer func() { echoHost, frpBindAddr = "127.0.0.1", "0.0.0.0" }()
+	only := os.Getenv("VEILON_TUNNEL_TEST_ONLY")
 	pp, plain := ppTarget(t), tcpTarget(t)
 	for i, c := range cases {
 		c := c
 		name := fmt.Sprintf("%s-%s-plain%v", c.proto, c.transport, c.plain)
 		t.Run(name, func(t *testing.T) {
+			if only != "" && !strings.Contains(","+only+",", ","+c.proto+",") {
+				t.Skip("not in VEILON_TUNNEL_TEST_ONLY")
+			}
+			if c.proto == UDP2Raw && os.Geteuid() != 0 {
+				t.Skip("udp2raw needs root (raw sockets, iptables)")
+			}
 			base := t.TempDir()
 			bins := installBins(t, src, filepath.Join(base, "bin"))
 			xray := func() string { return filepath.Join(src, "xray") }

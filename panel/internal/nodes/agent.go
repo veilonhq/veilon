@@ -550,7 +550,7 @@ func (a *Agent) info() Info {
 		}
 	}
 	if a.Tunnels != nil {
-		in.Caps = append(in.Caps, CapTunnel, CapTunnelRealIP)
+		in.Caps = append(in.Caps, CapTunnel, CapTunnelRealIP, tunnel.CapTunnelMore)
 		a.mu.Lock()
 		in.TunnelsHash = a.tunnelsHash
 		a.mu.Unlock()

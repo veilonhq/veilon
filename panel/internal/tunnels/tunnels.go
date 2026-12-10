@@ -252,7 +252,8 @@ func (s *Service) live(t *db.Tunnel) Live {
 	var l Live
 	for _, srv := range []int64{t.EntryNodeID, t.ExitNodeID} {
 		if srv != 0 && s.NodeCaps != nil {
-			if caps, known := s.NodeCaps(srv); known && !has(caps, CapTunnel) {
+			caps, known := s.NodeCaps(srv)
+			if known && (!has(caps, CapTunnel) || tunnel.IsMore(t.Protocol) && !has(caps, tunnel.CapTunnelMore)) {
 				l.NeedsUpdate = append(l.NeedsUpdate, s.serverName(srv))
 			}
 		}
@@ -792,8 +793,17 @@ func (s *Service) Sides(srv int64) ([]tunnel.Side, error) {
 		return nil, err
 	}
 	out := []tunnel.Side{}
+	// An agent that does not know a protocol would refuse the whole list.
+	more := true
+	if srv != 0 && s.NodeCaps != nil {
+		caps, known := s.NodeCaps(srv)
+		more = known && has(caps, tunnel.CapTunnelMore)
+	}
 	for i := range ts {
 		t := &ts[i]
+		if tunnel.IsMore(t.Protocol) && !more {
+			continue
+		}
 		// Both ends must be usable, else neither runs.
 		other := t.ExitNodeID
 		if srv == t.ExitNodeID {
@@ -814,6 +824,7 @@ func (s *Service) Sides(srv int64) ([]tunnel.Side, error) {
 		} else {
 			side.Role, side.Peer = tunnel.RoleExit, s.Address(t, t.EntryNodeID)
 		}
+		side.Self = s.Address(t, srv)
 		out = append(out, side)
 	}
 	return out, nil

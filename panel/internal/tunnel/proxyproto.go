@@ -36,6 +36,11 @@ import (
 //   - Rathole, Backhaul over ws or wss, or Backhaul with other tcp forwards:
 //     a small relay in Veilon on the entry (shim) takes the public port,
 //     writes the header and hands the stream to the tool on 127.0.0.1.
+//   - frp: frpc's own transport.proxyProtocolVersion "v2" per proxy.
+//   - KCP and udp2raw (GOST relay over KCP): GOST's handler metadata, as
+//     for the GOST relay.
+//   - SSH (Veilon's own): the entry writes the header into the channel.
+//   - Chisel, Hysteria 2 and TUIC: the shim, as for Rathole.
 //   - GOST forward mode is not covered: the exit's inbound port has to be
 //     public there, so a header could be forged by anyone reaching it.
 
@@ -46,7 +51,7 @@ var v2sig = []byte("\r\n\r\n\x00\r\nQUIT\n")
 // carry the client's address to its tcp forwards.
 func RealIPCapable(protocol, mode string) bool {
 	switch protocol {
-	case Backhaul, Rathole, XrayRev:
+	case Backhaul, Rathole, XrayRev, FRP, Chisel, Hy2, TUIC, KCP, UDP2Raw, SSH:
 		return true
 	case GOST:
 		return mode != "forward"
@@ -85,7 +90,7 @@ func needsShim(protocol, transport string, fwds []Forward) bool {
 		return false
 	}
 	switch protocol {
-	case Rathole:
+	case Rathole, Chisel, Hy2, TUIC:
 		return true
 	case Backhaul:
 		return !backhaulNative(transport, fwds)

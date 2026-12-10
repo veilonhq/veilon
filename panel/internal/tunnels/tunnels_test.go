@@ -50,7 +50,8 @@ func TestStatesAndSides(t *testing.T) {
 	// GOST relay: the tunnel port is on the exit, the main server is the entry
 	main, _ := s.Sides(0)
 	node, _ := s.Sides(n.ID)
-	if len(main) != 1 || main[0].Role != tunnel.RoleEntry || main[0].Peer != "de.example.com" || len(node) != 1 || node[0].Peer != "ir.example.com" {
+	if len(main) != 1 || main[0].Role != tunnel.RoleEntry || main[0].Peer != "de.example.com" || len(node) != 1 || node[0].Peer != "ir.example.com" ||
+		main[0].Self != "ir.example.com" || node[0].Self != "de.example.com" {
 		t.Fatalf("sides %+v %+v", main, node)
 	}
 	if hs := s.Ports(n.ID); len(hs) != 2 { // control + probe on the exit
@@ -78,5 +79,48 @@ func TestStatesAndSides(t *testing.T) {
 	v2, err := s.Update(v.ID, Input{Options: &OptionsInput{Mode: ptr("forward")}})
 	if err != nil || v2.ControlPort != 0 {
 		t.Fatalf("forward: %v %+v", err, v2)
+	}
+}
+
+// The newer protocols run only on agents that announce them; an older
+// agent keeps its other tunnels (its list never carries one it would
+// refuse) and the tunnel says the node needs an update.
+func TestMoreProtocolsNeedTheCap(t *testing.T) {
+	gdb := testutil.DB(t)
+	now := time.Now().UTC()
+	n := db.Node{Name: "DE", Address: "de.example.com", APIPort: 62050, Enabled: true, CreatedAt: now, UpdatedAt: now}
+	gdb.Create(&n)
+	caps := []string{CapTunnel, CapTunnelRealIP}
+	s := &Service{DB: gdb, MainAddress: func() string { return "ir.example.com" },
+		NodeCaps: func(int64) ([]string, bool) { return caps, true }}
+	for _, p := range tunnel.MoreProtocols {
+		if _, err := s.Create(Input{Name: ptr("t-" + p), Protocol: ptr(p), EntryNodeID: ptr(int64(0)), ExitNodeID: ptr(n.ID),
+			Forwards: &[]tunnel.Forward{}}); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	if _, err := s.Create(Input{Name: ptr("old"), Protocol: ptr(tunnel.Rathole), EntryNodeID: ptr(int64(0)), ExitNodeID: ptr(n.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	node, _ := s.Sides(n.ID)
+	if len(node) != 1 || node[0].Protocol != tunnel.Rathole {
+		t.Fatalf("old agent got %+v", node)
+	}
+	main, _ := s.Sides(0)
+	if len(main) != len(tunnel.MoreProtocols)+1 {
+		t.Fatalf("main runs %d", len(main))
+	}
+	vs, _ := s.List()
+	for _, v := range vs {
+		if tunnel.IsMore(v.Protocol) != (v.Status.State == "needs_update") {
+			t.Fatalf("%s state %s", v.Protocol, v.Status.State)
+		}
+		if !v.RealIP.Capable {
+			t.Fatalf("%s not real-IP capable", v.Protocol)
+		}
+	}
+	caps = append(caps, tunnel.CapTunnelMore)
+	if node, _ = s.Sides(n.ID); len(node) != len(tunnel.MoreProtocols)+1 {
+		t.Fatalf("new agent got %d", len(node))
 	}
 }

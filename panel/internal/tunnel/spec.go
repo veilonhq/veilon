@@ -1,8 +1,9 @@
 // Package tunnel runs one end of a server-to-server tunnel. The panel keeps
 // the tunnels (package tunnels); every server taking part (the main server
 // or a node) gets the Side it plays and this package renders it into the
-// upstream tool's config (Backhaul, Rathole, GOST, Xray reverse), runs the
-// tool as a child process, answers the health probe on the exit side and
+// upstream tool's config (Backhaul, Rathole, GOST, Xray reverse, frp,
+// Chisel, Hysteria 2, TUIC through sing-box, KCP through GOST, udp2raw)
+// or runs Veilon's own SSH tunnel, runs the tool as a child process, answers the health probe on the exit side and
 // measures it on the entry side.
 //
 // The entry server is where clients connect (usually the server in Iran);
@@ -28,10 +29,34 @@ const (
 	Rathole  = "rathole"
 	GOST     = "gost"
 	XrayRev  = "xray_reverse"
+	FRP      = "frp"
+	Chisel   = "chisel"
+	Hy2      = "hysteria2"
+	TUIC     = "tuic"
+	KCP      = "kcptun"
+	UDP2Raw  = "udp2raw"
+	SSH      = "ssh"
 )
 
 // Protocols lists the supported protocols in display order.
-var Protocols = []string{Backhaul, Rathole, GOST, XrayRev}
+var Protocols = []string{Backhaul, Rathole, GOST, XrayRev, FRP, Chisel, Hy2, TUIC, KCP, UDP2Raw, SSH}
+
+// MoreProtocols came after the first four (v0.3.18): a node runs them only
+// when its agent announces CapTunnelMore.
+var MoreProtocols = []string{FRP, Chisel, Hy2, TUIC, KCP, UDP2Raw, SSH}
+
+// CapTunnelMore is the node agent capability for MoreProtocols.
+const CapTunnelMore = "tunnel_more"
+
+// IsMore reports whether a protocol is one of MoreProtocols.
+func IsMore(protocol string) bool {
+	for _, p := range MoreProtocols {
+		if p == protocol {
+			return true
+		}
+	}
+	return false
+}
 
 // Roles.
 const (
@@ -96,6 +121,17 @@ type Options struct {
 	NoDelay *bool `json:"nodelay,omitempty"`
 	// ProbeSecret keys the health probe (HMAC).
 	ProbeSecret string `json:"probe_secret,omitempty"`
+	// Obfs is the Hysteria 2 salamander password (transport salamander).
+	Obfs string `json:"obfs,omitempty"`
+	// SSH tunnel keys (ed25519, base64 seed; public in authorized_keys
+	// form): the exit's host key and the entry's client key.
+	SSHHostKey   string `json:"ssh_host_key,omitempty"`
+	SSHHostPub   string `json:"ssh_host_pub,omitempty"`
+	SSHClientKey string `json:"ssh_client_key,omitempty"`
+	SSHClientPub string `json:"ssh_client_pub,omitempty"`
+	// ChiselKey is the Chisel server's key seed; ChiselFP its fingerprint.
+	ChiselKey string `json:"chisel_key,omitempty"`
+	ChiselFP  string `json:"chisel_fp,omitempty"`
 }
 
 // Side is what one server runs for one tunnel.
@@ -107,6 +143,12 @@ type Side struct {
 	// Peer is the other server's address (host name or IP), dialed by the
 	// side that connects.
 	Peer string `json:"peer"`
+	// Self is this server's own address as the peer dials it. A UDP
+	// (KCP) listener binds to it when it is one of this host's IPs, so the
+	// replies leave from the address the peer dialed (kcp-go answers from
+	// whatever address the route picks, which a host with more than one IP
+	// gets wrong).
+	Self string `json:"self,omitempty"`
 	// ControlPort is the tunnel's own port, listened on by the server
 	// side of the protocol.
 	ControlPort int `json:"control_port"`
@@ -166,12 +208,14 @@ func ListensOn(protocol, role, mode string, control, probe int, fwds []Forward) 
 // ControlOn says which side listens on the control port ("" = none).
 func ControlOn(protocol, mode string) string {
 	switch protocol {
-	case Backhaul, Rathole, XrayRev:
+	case Backhaul, Rathole, XrayRev, FRP:
 		return RoleEntry // the exit dials in (reverse tunnel)
 	case GOST:
 		if mode == "forward" {
 			return ""
 		}
+		return RoleExit
+	case Chisel, Hy2, TUIC, KCP, UDP2Raw, SSH:
 		return RoleExit
 	}
 	return ""
@@ -188,6 +232,20 @@ func Transports(protocol string) []string {
 		return []string{"tls", "mtls", "wss", "tcp"}
 	case XrayRev:
 		return []string{"reality", "tls", "none"}
+	case FRP:
+		return []string{"tcp", "kcp", "websocket"}
+	case Chisel:
+		return []string{"tls", "ws"}
+	case Hy2:
+		return []string{"quic", "salamander"}
+	case TUIC:
+		return []string{"quic"}
+	case KCP:
+		return []string{"fast3", "fast2", "fast", "normal"}
+	case UDP2Raw:
+		return []string{"faketcp", "udp", "icmp"}
+	case SSH:
+		return []string{"ssh"}
 	}
 	return nil
 }
@@ -201,9 +259,9 @@ func Supports(protocol, transport, l4 string) bool {
 			return l4 == "udp"
 		}
 		return l4 == "tcp"
-	case Rathole, GOST:
+	case Rathole, GOST, FRP, Chisel, Hy2, TUIC, KCP, UDP2Raw:
 		return l4 == "tcp" || l4 == "udp"
-	case XrayRev:
+	case XrayRev, SSH:
 		return l4 == "tcp"
 	}
 	return false
@@ -247,6 +305,37 @@ func NewUUID() string {
 
 // hostPort joins a host and a port (IPv6 in brackets).
 func hostPort(h string, p int) string { return net.JoinHostPort(strings.Trim(h, "[]"), fmt.Sprint(p)) }
+
+// localIPs lists this host's interface addresses (a var for tests).
+var localIPs = func() []net.IP {
+	as, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var out []net.IP
+	for _, a := range as {
+		if n, ok := a.(*net.IPNet); ok {
+			out = append(out, n.IP)
+		}
+	}
+	return out
+}
+
+// udpBind is the address a KCP listener binds: Self when it is an IP of
+// this host, else every address (a host name, or a public IP behind NAT,
+// as on most cloud servers, where one address is all there is).
+func udpBind(s Side) string {
+	ip := net.ParseIP(strings.Trim(s.Self, "[]"))
+	if ip == nil || ip.IsUnspecified() {
+		return "0.0.0.0"
+	}
+	for _, l := range localIPs() {
+		if l.Equal(ip) {
+			return ip.String()
+		}
+	}
+	return "0.0.0.0"
+}
 
 // Validate checks a side before it is rendered.
 func (s *Side) Validate() error {

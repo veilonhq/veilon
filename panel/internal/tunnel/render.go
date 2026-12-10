@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -19,6 +20,12 @@ type Proc struct {
 // Plan is what a side needs: its process and, on the exit, the probe answer.
 type Plan struct {
 	Proc Proc
+	// Extra are further processes the side runs next to Proc (udp2raw
+	// under GOST's KCP).
+	Extra []Proc
+	// Builtin is a tunnel Veilon runs itself (SSH): it calls ready once it
+	// works and returns when it stops.
+	Builtin func(ctx context.Context, logf func(string), ready func()) error
 	// EchoAddr is where the exit answers the probe ("" on the entry).
 	EchoAddr string
 	// ProbeAddr is where the entry sends the probe ("" on the exit).
@@ -45,7 +52,7 @@ func (o *Options) Defaults(protocol string) {
 	if o.MuxCon <= 0 {
 		o.MuxCon = 8
 	}
-	if o.SNI == "" && (protocol == XrayRev || protocol == GOST || protocol == Backhaul) {
+	if o.SNI == "" && (protocol == XrayRev || protocol == GOST || protocol == Backhaul || protocol == FRP || protocol == Chisel || protocol == Hy2 || protocol == TUIC) {
 		o.SNI = "www.speedtest.net"
 	}
 }
@@ -124,6 +131,22 @@ func Render(s Side, dir string) (Plan, error) {
 		p.Proc, err = renderGOST(s, o, dir)
 	case XrayRev:
 		p.Proc, err = renderXray(s, o, dir)
+	case FRP:
+		p.Proc, err = renderFRP(s, o, dir)
+	case Chisel:
+		p.Proc, err = renderChisel(s, o, dir)
+	case Hy2:
+		p.Proc, err = renderHy2(s, o, dir)
+	case TUIC:
+		p.Proc, err = renderTUIC(s, o, dir)
+	case KCP:
+		p.Proc = renderKCP(s, o, dir, hostPort(udpBind(s), s.ControlPort), hostPort(s.Peer, s.ControlPort))
+	case UDP2Raw:
+		var up Plan
+		up, err = renderUDP2Raw(s, o, dir)
+		p.Proc, p.Extra = up.Proc, up.Extra
+	case SSH:
+		p.Builtin, err = renderSSH(s, o)
 	}
 	return p, err
 }
