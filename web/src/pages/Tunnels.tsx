@@ -1,10 +1,11 @@
-import { Activity, ArrowLeftRight, Cable, Plus, Server, TriangleAlert, Waypoints } from 'lucide-react';
+import { Activity, ArrowDown, ArrowLeftRight, ArrowUp, BarChart3, Cable, Plus, Server, TriangleAlert, Waypoints } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useInbounds, useNodes, useTunnels } from '@/api/hooks';
 import type { Tunnel } from '@/api/types';
 import { EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/misc';
 import { useI18n } from '@/i18n';
 import { TunnelSheet, protoLabel } from './tunnels/TunnelSheet';
+import { trafficOff } from './tunnels/TunnelTraffic';
 import s from './tunnels/Tunnels.module.css';
 
 export default function TunnelsPage() {
@@ -71,7 +72,8 @@ export default function TunnelsPage() {
 }
 
 function TunnelCard({ tunnel: x, onOpen }: { tunnel: Tunnel; onOpen: () => void }) {
-  const { t, n } = useI18n();
+  const { t, n, bytes } = useI18n();
+  const off = trafficOff(x, t);
   const st = x.status;
   const fwds = x.forwards;
   const shown = fwds.slice(0, 6);
@@ -132,6 +134,22 @@ function TunnelCard({ tunnel: x, onOpen }: { tunnel: Tunnel; onOpen: () => void 
             {t('tun.ports')}
           </small>
           <b>{n(fwds.length)}</b>
+        </span>
+        <span className={`${s.metric} ${s.metricWide}`} title={off || t('tun.trafficNote')} data-traffic>
+          <small>
+            <BarChart3 size={12} aria-hidden="true" />
+            {t('tun.traffic')}
+          </small>
+          <b className={s.updown}>
+            <span>
+              <ArrowDown size={12} aria-label={t('tun.trafficDown')} />
+              <bdi>{bytes(x.traffic?.down ?? 0)}</bdi>
+            </span>
+            <span>
+              <ArrowUp size={12} aria-label={t('tun.trafficUp')} />
+              <bdi>{bytes(x.traffic?.up ?? 0)}</bdi>
+            </span>
+          </b>
         </span>
       </span>
 

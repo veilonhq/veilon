@@ -138,6 +138,10 @@ type Status struct {
 	CheckedAt string `json:"checked_at,omitempty"`
 	// Version is the tool's version string, when known.
 	Version string `json:"version,omitempty"`
+	// Counted: the entry side counts its forwards' traffic; CountErr says
+	// why not (nft missing or not permitted).
+	Counted  bool   `json:"counted,omitempty"`
+	CountErr string `json:"count_error,omitempty"`
 }
 
 // ListensOn reports the ports a side listens on (control, forwards and

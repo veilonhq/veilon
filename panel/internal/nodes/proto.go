@@ -189,6 +189,9 @@ type StatsReply struct {
 	// engines (already counted in Users), for the online status: those
 	// engines cannot list open connections, so traffic decides.
 	Engines map[int64][2]int64 `json:"engines,omitempty"`
+	// Tunnels is what the node's tunnel entry forwards carried (kernel
+	// counters, see tunnel.Meter).
+	Tunnels []tunnel.Traffic `json:"tunnels,omitempty"`
 }
 
 // BansPush is the body of PUT /v1/bans: the client IPs the master drops for

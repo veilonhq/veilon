@@ -25,6 +25,7 @@ import (
 	"github.com/veilonhq/veilon/panel/internal/inbounds"
 	"github.com/veilonhq/veilon/panel/internal/presence"
 	"github.com/veilonhq/veilon/panel/internal/tunnel"
+	"github.com/veilonhq/veilon/panel/internal/tunnels"
 	"github.com/veilonhq/veilon/panel/internal/usage"
 	"github.com/veilonhq/veilon/panel/internal/util"
 	"github.com/veilonhq/veilon/panel/internal/xray"
@@ -562,6 +563,9 @@ func (m *Manager) storeTraffic(n *db.Node, sr *StatsReply) error {
 		n.StatsSeq = sr.Seq
 		m.Presence.Traffic(Source(n.ID), sr.Users, now)
 		m.Presence.Traffic(EngineSource(n.ID), sr.Engines, now)
+		if err := tunnels.ApplyTrafficTx(m.DB, n.ID, sr.Tunnels, now); err != nil {
+			return err
+		}
 		return node(m.DB, up, down)
 	}
 	// Users' counters, the node's totals and the batch id commit together:
@@ -571,6 +575,9 @@ func (m *Manager) storeTraffic(n *db.Node, sr *StatsReply) error {
 	err := m.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
 		if up, down, err = xray.ApplyUserTrafficTx(tx, sr.Users, now); err != nil {
+			return err
+		}
+		if err := tunnels.ApplyTrafficTx(tx, n.ID, sr.Tunnels, now); err != nil {
 			return err
 		}
 		return node(tx, up, down)

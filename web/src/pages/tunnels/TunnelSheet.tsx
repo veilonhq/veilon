@@ -12,6 +12,7 @@ import { okNodeAddr } from '../nodes/NodeSheet';
 import { confirmAction, toast } from '@/store/feedback';
 import u from '../users/Users.module.css';
 import s from './Tunnels.module.css';
+import { TunnelTraffic } from './TunnelTraffic';
 
 const LABELS: Record<TunnelProtocol, string> = { backhaul: 'Backhaul', rathole: 'Rathole', gost: 'GOST', xray_reverse: 'Xray reverse' };
 export const protoLabel = (p: TunnelProtocol) => LABELS[p] ?? p;
@@ -293,6 +294,8 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
             <span className="ltr">{tunnel.status.error}</span>
           </div>
         )}
+
+        {editing && tunnel && step === 0 && <TunnelTraffic tunnel={tunnel} />}
 
         {stepId === 'protocol' && (
           <div className={s.tiles} role="radiogroup" aria-label={t('tun.pickProtocol')}>

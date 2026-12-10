@@ -135,6 +135,7 @@ func (r *Runner) prune() {
 		return
 	}
 	r.DB.Where("t < ?", now.Add(-31*24*time.Hour)).Delete(&db.TrafficPoint{})
+	r.DB.Where("t < ?", now.Add(-32*24*time.Hour)).Delete(&db.TunnelTraffic{})
 	r.DB.Where("created_at < ?", now.Add(-180*24*time.Hour)).Delete(&db.AuditLog{})
 }
 

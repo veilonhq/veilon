@@ -30,6 +30,10 @@ type Runner struct {
 	Xray func() string
 	// ProbeEvery is the health probe interval (default 10s).
 	ProbeEvery time.Duration
+	// Meter counts the entry forwards' traffic (nil = not counted).
+	Meter *Meter
+
+	meterKeys []MeterKey
 
 	once  sync.Once
 	ctx   context.Context
@@ -114,7 +118,31 @@ func (r *Runner) Apply(sides []Side) error {
 		go r.runSide(ctx, l)
 	}
 	r.removeStale(want)
+	if r.Meter != nil {
+		keys := MeterKeys(sides)
+		r.mu.Lock()
+		r.meterKeys = keys
+		r.mu.Unlock()
+		r.Meter.Sync(keys)
+	}
 	return nil
+}
+
+// TakeTraffic returns what the entry forwards carried since the previous
+// call (nil without a meter).
+func (r *Runner) TakeTraffic() []Traffic {
+	r.init()
+	if r.Meter == nil {
+		return nil
+	}
+	if r.Meter.Err() != "" {
+		// nft failed before (e.g. not there yet): try again
+		r.mu.Lock()
+		keys := r.meterKeys
+		r.mu.Unlock()
+		r.Meter.Sync(keys)
+	}
+	return r.Meter.Take()
 }
 
 // removeStale deletes the directories of tunnels this server no longer has.
@@ -141,8 +169,17 @@ func (r *Runner) Statuses() []Status {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := make([]Status, 0, len(r.sides))
+	merr := ""
+	if r.Meter != nil {
+		merr = r.Meter.Err()
+	}
 	for _, l := range r.sides {
-		out = append(out, l.st)
+		st := l.st
+		if l.side.Role == RoleEntry {
+			st.Counted = r.Meter != nil && merr == ""
+			st.CountErr = merr
+		}
+		out = append(out, st)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

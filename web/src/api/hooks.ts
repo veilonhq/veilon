@@ -42,6 +42,7 @@ import type {
   Tunnel,
   TunnelInput,
   TunnelMeta,
+  TunnelTrafficHistory,
   NodeInput,
   NodeInstall,
   NodeUpdateResult,
@@ -681,6 +682,14 @@ export function useTunnels(enabled = true) {
     enabled,
     // a new or changed tunnel comes up within seconds: look more often then
     refetchInterval: (q) => (q.state.data?.some((x) => x.status.state === 'starting' || x.status.state === 'down') ? 4_000 : 10_000),
+  });
+}
+export function useTunnelTraffic(id: number | null, days = 30) {
+  return useQuery({
+    queryKey: ['tunnels', 'traffic', id, days] as const,
+    queryFn: () => api<TunnelTrafficHistory>(`/tunnels/${id}/traffic`, { query: { days } }),
+    enabled: !!id,
+    refetchInterval: 60_000,
   });
 }
 export function useTunnelMeta() {

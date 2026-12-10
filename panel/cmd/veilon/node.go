@@ -156,7 +156,7 @@ func nodeServe(dir, token, listen string) error {
 	a := &nodes.Agent{Enrollment: e, Dir: dir, Core: core, APIPort: apiPort, Version: version.Version,
 		IPs: ips, Firewall: &guard.NodeFirewall{}, Shaper: shaper, Updater: nodeUpdater(dir), Engines: engines,
 		Hop:     &porthop.Applier{},
-		Tunnels: &tunnel.Runner{Dir: filepath.Join(dir, "tunnels"), Xray: func() string { return filepath.Join(nodeXrayDir(dir), "xray") }}}
+		Tunnels: &tunnel.Runner{Dir: filepath.Join(dir, "tunnels"), Xray: func() string { return filepath.Join(nodeXrayDir(dir), "xray") }, Meter: &tunnel.Meter{}}}
 	defer shaper.ClearShapes()
 	defer func() { _ = a.Hop.Clear() }()
 	a.Updater.Resume()

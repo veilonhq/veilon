@@ -588,6 +588,31 @@ export interface TunnelSideStatus {
   probe_error?: string;
   checked_at?: string;
   version?: string;
+  /** the entry side counts its forwards' traffic; count_error says why not */
+  counted?: boolean;
+  count_error?: string;
+}
+
+/** Traffic a tunnel carried, counted on its entry server (up = from the clients). */
+export interface TunnelForwardTraffic {
+  listen: number;
+  proto: 'tcp' | 'udp';
+  up: number;
+  down: number;
+}
+export interface TunnelTrafficTotals {
+  up: number;
+  down: number;
+  forwards: TunnelForwardTraffic[];
+}
+export interface TunnelTrafficHistory {
+  days: number;
+  bucket: 'hour' | 'day';
+  points: TrafficPoint[];
+  up: number;
+  down: number;
+  forwards: TunnelForwardTraffic[];
+  total: TunnelTrafficTotals;
 }
 
 export interface Tunnel {
@@ -619,6 +644,7 @@ export interface Tunnel {
     needs_update?: string[];
   };
   holds: { server: number; port: number; inbound_id?: number }[];
+  traffic?: TunnelTrafficTotals;
 }
 
 export interface TunnelInput {

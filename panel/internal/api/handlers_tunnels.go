@@ -3,11 +3,14 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/veilonhq/veilon/panel/internal/audit"
 	"github.com/veilonhq/veilon/panel/internal/db"
 	"github.com/veilonhq/veilon/panel/internal/tunnel"
 	"github.com/veilonhq/veilon/panel/internal/tunnels"
+	"github.com/veilonhq/veilon/panel/internal/users"
 )
 
 func (s *Server) tunnelsOK(w http.ResponseWriter) bool {
@@ -161,4 +164,33 @@ func (s *Server) deleteTunnel(w http.ResponseWriter, r *http.Request, a *db.Admi
 	}
 	audit.Log(s.DB, a, "tunnel.delete", v.Name, s.clientIP(r))
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// tunnelTraffic is GET /tunnels/{id}/traffic?days=30: the tunnel's traffic
+// per day (per hour for days <= 2) in the panel's timezone, counted on its
+// entry server.
+func (s *Server) tunnelTraffic(w http.ResponseWriter, r *http.Request, a *db.Admin) {
+	if !s.tunnelsOK(w) {
+		return
+	}
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	days := 30
+	if v := r.URL.Query().Get("days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			writeTunnelErr(w, &tunnels.ValidationError{Field: "days", Msg: "days must be a number"})
+			return
+		}
+		days = n
+	}
+	h, err := s.Tunnels.History(id, days, time.Now(), users.LoadLocation(s.Settings().Timezone))
+	if err != nil {
+		writeTunnelErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"days": days, "bucket": h.Bucket, "points": h.Points, "up": h.Up, "down": h.Down,
+		"forwards": h.Forwards, "total": s.Tunnels.Totals(id)})
 }

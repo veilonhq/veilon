@@ -77,6 +77,7 @@ func open(driver, dsn string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	PruneOrphanTraffic(gdb)
+	PruneOrphanTunnelTraffic(gdb)
 	return gdb, nil
 }
 
@@ -90,6 +91,13 @@ func PruneOrphanTraffic(gdb *gorm.DB) int64 {
 		return 0
 	}
 	return res.RowsAffected
+}
+
+// PruneOrphanTunnelTraffic deletes the traffic rows of tunnels that no
+// longer exist.
+func PruneOrphanTunnelTraffic(gdb *gorm.DB) {
+	gdb.Where("tunnel_id NOT IN (?)", gdb.Table("tunnels").Select("id")).Delete(&TunnelTotal{})
+	gdb.Where("tunnel_id NOT IN (?)", gdb.Table("tunnels").Select("id")).Delete(&TunnelTraffic{})
 }
 
 // IsNotFound reports whether err is a record-not-found error.

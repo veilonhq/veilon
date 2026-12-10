@@ -181,7 +181,7 @@ func cmdServe(args []string) error {
 		},
 		NodeCaps: nodeMgr.Caps,
 	}
-	tunRunner := &tunnel.Runner{Dir: filepath.Join(cfg.DataDir, "tunnels"), Xray: func() string { return cfg.XrayBin }}
+	tunRunner := &tunnel.Runner{Dir: filepath.Join(cfg.DataDir, "tunnels"), Xray: func() string { return cfg.XrayBin }, Meter: &tunnel.Meter{}}
 	tunSvc.SideStatus = func(server int64) ([]tunnel.Status, bool) {
 		if server == 0 {
 			return tunRunner.Statuses(), true
@@ -487,18 +487,29 @@ func runMainTunnels(ctx context.Context, svc *tunnels.Service, r *tunnel.Runner,
 		}
 		last = h
 	}
+	// This server's entry forwards' traffic, stored every minute.
+	store := func() {
+		if err := svc.StoreTraffic(r.TakeTraffic(), time.Now()); err != nil {
+			slog.Warn("tunnels: store traffic failed", "err", err)
+		}
+	}
 	apply()
 	t := time.NewTicker(10 * time.Second)
 	defer t.Stop()
+	tt := time.NewTicker(time.Minute)
+	defer tt.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			store()
 			return
 		case <-kick:
 			time.Sleep(500 * time.Millisecond)
 			apply()
 		case <-t.C:
 			apply()
+		case <-tt.C:
+			store()
 		}
 	}
 }

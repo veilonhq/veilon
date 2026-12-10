@@ -325,7 +325,7 @@ func (a *Agent) saveStats() {
 	a.mu.Lock()
 	s := savedStats{Pending: a.pending, Unacked: a.unacked}
 	a.mu.Unlock()
-	if s.Unacked == nil && len(s.Pending.Users) == 0 && s.Pending.Up == 0 && s.Pending.Down == 0 && len(s.Pending.Engines) == 0 {
+	if s.Unacked == nil && len(s.Pending.Users) == 0 && s.Pending.Up == 0 && s.Pending.Down == 0 && len(s.Pending.Engines) == 0 && len(s.Pending.Tunnels) == 0 {
 		_ = os.Remove(a.statsFile())
 		return
 	}
@@ -371,6 +371,7 @@ func (a *Agent) loadStats() {
 	}
 	a.pending.Up += s.Pending.Up
 	a.pending.Down += s.Pending.Down
+	a.pending.Tunnels = tunnel.MergeTraffic(a.pending.Tunnels, s.Pending.Tunnels)
 }
 
 // serverErrLog takes the agent's http.Server errors. The agent port is open
@@ -426,6 +427,13 @@ func (a *Agent) statsLoop(ctx context.Context) {
 
 // collect moves Xray's counters into the pending batch.
 func (a *Agent) collect(ctx context.Context) {
+	if a.Tunnels != nil {
+		if tt := a.Tunnels.TakeTraffic(); len(tt) > 0 {
+			a.mu.Lock()
+			a.pending.Tunnels = tunnel.MergeTraffic(a.pending.Tunnels, tt)
+			a.mu.Unlock()
+		}
+	}
 	if running, _, _ := a.Core.Status(); !running {
 		return
 	}

@@ -314,6 +314,26 @@ var migrations = []migration{
 		`ALTER TABLE users ADD COLUMN adult_filter VARCHAR(8) NOT NULL DEFAULT ''`,
 		`ALTER TABLE user_groups ADD COLUMN adult_filter VARCHAR(8) NOT NULL DEFAULT ''`,
 	}},
+	// Tunnel traffic: per forward, all-time totals plus hourly history
+	// (kept 31 days like traffic_points). Additive.
+	{17, "tunnel traffic", []string{
+		`CREATE TABLE tunnel_totals (
+			tunnel_id BIGINT NOT NULL,
+			listen INTEGER NOT NULL,
+			proto VARCHAR(8) NOT NULL,
+			up BIGINT NOT NULL DEFAULT 0,
+			down BIGINT NOT NULL DEFAULT 0,
+			PRIMARY KEY (tunnel_id, listen, proto))`,
+		`CREATE TABLE tunnel_traffic (
+			tunnel_id BIGINT NOT NULL,
+			listen INTEGER NOT NULL,
+			proto VARCHAR(8) NOT NULL,
+			t {{TS}} NOT NULL,
+			up BIGINT NOT NULL DEFAULT 0,
+			down BIGINT NOT NULL DEFAULT 0,
+			PRIMARY KEY (tunnel_id, listen, proto, t))`,
+		`CREATE INDEX idx_tunnel_traffic_t ON tunnel_traffic(t)`,
+	}},
 }
 
 type schemaMigration struct {

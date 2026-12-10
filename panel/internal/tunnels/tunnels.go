@@ -53,6 +53,8 @@ type View struct {
 	// RealIP says whether the tunnel can pass the clients' real IP to
 	// the inbounds served through it.
 	RealIP RealIPInfo `json:"real_ip"`
+	// Traffic is what the tunnel carried (counted on the entry server).
+	Traffic TrafficTotals `json:"traffic"`
 }
 
 // Hold is a port a tunnel listens on.
@@ -232,6 +234,7 @@ func (s *Service) view(t *db.Tunnel) View {
 	v.RealIP = s.realIPInfo(t)
 	v.Status = s.live(t)
 	v.Holds = []Hold{}
+	v.Traffic = TrafficTotals{Forwards: []ForwardTraffic{}}
 	for _, srv := range []int64{t.EntryNodeID, t.ExitNodeID} {
 		for _, p := range s.Ports(srv) {
 			if p.ID == t.ID {
@@ -318,9 +321,14 @@ func (s *Service) List() ([]View, error) {
 	if err := s.DB.Order("id").Find(&ts).Error; err != nil {
 		return nil, err
 	}
+	tot := s.totalsAll()
 	out := make([]View, 0, len(ts))
 	for i := range ts {
-		out = append(out, s.view(&ts[i]))
+		v := s.view(&ts[i])
+		if t := tot[ts[i].ID]; t != nil {
+			v.Traffic = *t
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }
@@ -332,6 +340,7 @@ func (s *Service) Get(id int64) (*View, error) {
 		return nil, ErrNotFound
 	}
 	v := s.view(&t)
+	v.Traffic = s.Totals(t.ID)
 	return &v, nil
 }
 
@@ -716,7 +725,13 @@ func (s *Service) Delete(id int64) error {
 	if len(ibs) > 0 {
 		return &InUseError{Msg: fmt.Sprintf("the tunnel serves %d inbound(s); take them off the tunnel first", len(ibs)), Inbounds: remarks(ibs)}
 	}
-	if err := s.DB.Delete(&db.Tunnel{}, id).Error; err != nil {
+	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&db.Tunnel{}, id).Error; err != nil {
+			return err
+		}
+		return deleteTraffic(tx, id)
+	})
+	if err != nil {
 		return err
 	}
 	s.changed()

@@ -273,6 +273,33 @@ type Tunnel struct {
 	UpdatedAt    time.Time
 }
 
+// TunnelTotal is one tunnel forward's all-time traffic (bytes counted on
+// the entry server; up = from the clients).
+type TunnelTotal struct {
+	TunnelID int64  `gorm:"column:tunnel_id;primaryKey;autoIncrement:false"`
+	Listen   int    `gorm:"primaryKey;autoIncrement:false"`
+	Proto    string `gorm:"primaryKey"`
+	Up       int64
+	Down     int64
+}
+
+// TunnelTraffic is one hour of one tunnel forward's traffic (T is the
+// start of the hour, UTC).
+type TunnelTraffic struct {
+	TunnelID int64     `gorm:"column:tunnel_id;primaryKey;autoIncrement:false"`
+	Listen   int       `gorm:"primaryKey;autoIncrement:false"`
+	Proto    string    `gorm:"primaryKey"`
+	T        time.Time `gorm:"primaryKey"`
+	Up       int64
+	Down     int64
+}
+
+// TableName pins the table name.
+func (TunnelTotal) TableName() string { return "tunnel_totals" }
+
+// TableName pins the table name.
+func (TunnelTraffic) TableName() string { return "tunnel_traffic" }
+
 // NodeInbound assigns an inbound to a node.
 type NodeInbound struct {
 	NodeID    int64 `gorm:"primaryKey"`
