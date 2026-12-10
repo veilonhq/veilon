@@ -560,6 +560,7 @@ func userEditMenu(r *req, a []string) {
 	text := header("✏️", T("ویرایش ")+u.Username) + T("کدام مورد تغییر کند؟\n\n")
 	text += T("🔁 ریست دوره ای: <b>") + resetLabel[u.ResetStrategy] + "</b>\n"
 	text += onOff(u.RequireHWID) + T(" الزام شناسه دستگاه (HWID)\n") + onOff(u.BlockTorrent) + T(" مسدود کردن تورنت\n")
+	text += T("🔞 فیلتر بزرگسالان: ") + adultLabel[adultMode(u.AdultFilter)] + "\n"
 	days := T("همه روز ها")
 	if u.WindowDays != 0 {
 		var ds []string
@@ -583,6 +584,7 @@ func userEditMenu(r *req, a []string) {
 		{f("desc")},
 		{f("pxu"), f("pxp")},
 		{btn(onOff(u.RequireHWID)+" HWID", "uht", id), btn(onOff(u.BlockTorrent)+T(" تورنت"), "utt", id)},
+		{btn(adultShort(u.AdultFilter), "uaf", id)},
 		{btn(T("🛡 فایروال")+fwCount(len(u.Firewall)), "ufw", id), btn(T("🔑 تعویض لینک اشتراک"), "urv", id)},
 		nav(cbd("uv", id)),
 	}})

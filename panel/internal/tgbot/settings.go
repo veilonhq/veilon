@@ -169,6 +169,7 @@ func settingsView(r *req, _ []string) {
 	}
 	t += T("<b>عمومی</b>\n🕒 منطقه زمانی: ") + code(st.Timezone) + T(" · 🗣 زبان: ") + lang + "\n"
 	t += onOff(st.AdBlock) + T(" بستن تبلیغات برای همه · ") + onOff(st.BlockTorrent) + T(" بستن تورنت برای همه\n")
+	t += onOff(st.AdultBlock) + T(" فیلتر محتوای بزرگسالان برای همه\n")
 	t += T("\nℹ️ توکن ربات فقط از صفحه تنظیمات وب عوض می شود.")
 	var bs []Button
 	for i, f := range psFields {
@@ -179,6 +180,7 @@ func settingsView(r *req, _ []string) {
 		[]Button{btn(T("🔒 گواهی پنل"), "psc"), btn(T("🕒 منطقه زمانی"), "pst")},
 		[]Button{btn(T("🗣 زبان: ")+lang, "psl")},
 		[]Button{btn(onOff(st.AdBlock)+T(" بستن تبلیغات"), "psb", "ad_block"), btn(onOff(st.BlockTorrent)+T(" بستن تورنت"), "psb", "block_torrent")},
+		[]Button{btn(onOff(st.AdultBlock)+T(" فیلتر بزرگسالان"), "afg")},
 		[]Button{btn(T("🔔 اعلان های ربات"), "pn")},
 		nav("home"))
 	r.show(view{text: t, kb: kb})
