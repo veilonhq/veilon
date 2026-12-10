@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carries, controlOn, inboundHolder, realIPCapable, realIPWhy, tunnelHolder, TRANSPORTS } from '../src/lib/tunnels.ts';
+import { carries, controlOn, inboundHolder, realIPCapable, realIPWhy, tunnelHolder, TRANSPORTS, TUNNEL_PROTOCOLS, usesSNI } from '../src/lib/tunnels.ts';
 
 test('transports and what they carry mirror the server', () => {
   assert.deepEqual(TRANSPORTS.backhaul, ['tcp', 'tcpmux', 'ws', 'wsmux', 'wss', 'wssmux', 'udp']);
@@ -51,4 +51,19 @@ test('real client IP through a tunnel mirrors tunnels.InboundRealIP', () => {
   assert.equal(realIPWhy(tun('rathole'), { ...ib, users: false }), 'no_users');
   assert.equal(realIPWhy(tun('rathole'), { ...ib, tcp: false }), 'udp');
   assert.equal(realIPWhy(tun('rathole', undefined, false), ib), 'agent');
+});
+
+test('newer tunnel protocols mirror the server rules', () => {
+  // spec.go: Transports, Supports, ControlOn, RealIPCapable
+  assert.deepEqual(TRANSPORTS.frp, ['tcp', 'kcp', 'websocket']);
+  assert.deepEqual(TRANSPORTS.udp2raw, ['faketcp', 'udp', 'icmp']);
+  for (const p of ['frp', 'chisel', 'hysteria2', 'tuic', 'kcptun', 'udp2raw'] as const) {
+    assert.ok(carries(p, TRANSPORTS[p][0], 'tcp') && carries(p, TRANSPORTS[p][0], 'udp'), p);
+    assert.ok(realIPCapable(p), p);
+  }
+  assert.ok(carries('ssh', 'ssh', 'tcp') && !carries('ssh', 'ssh', 'udp'));
+  assert.equal(controlOn('frp'), 'entry');
+  for (const p of ['chisel', 'hysteria2', 'tuic', 'kcptun', 'udp2raw', 'ssh'] as const) assert.equal(controlOn(p), 'exit', p);
+  assert.ok(usesSNI('frp', 'tcp') && usesSNI('chisel', 'tls') && !usesSNI('chisel', 'ws') && !usesSNI('ssh', 'ssh') && !usesSNI('kcptun', 'fast3'));
+  assert.equal(TUNNEL_PROTOCOLS.length, 11);
 });

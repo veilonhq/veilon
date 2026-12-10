@@ -562,7 +562,7 @@ export type InboundInput = Omit<Inbound, 'id' | 'user_count' | 'host_count' | 'c
   serve_main: boolean;
 };
 
-export type TunnelProtocol = 'backhaul' | 'rathole' | 'gost' | 'xray_reverse';
+export type TunnelProtocol = 'backhaul' | 'rathole' | 'gost' | 'xray_reverse' | 'frp' | 'chisel' | 'hysteria2' | 'tuic' | 'kcptun' | 'udp2raw' | 'ssh';
 
 export interface TunnelForward {
   listen: number;

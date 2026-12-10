@@ -4,14 +4,40 @@
 // ports are locked per server against inbounds and other tunnels).
 import type { Inbound, RealIPWhy, Tunnel, TunnelProtocol } from '@/api/types';
 
-export const TUNNEL_PROTOCOLS: TunnelProtocol[] = ['backhaul', 'rathole', 'gost', 'xray_reverse'];
+export const TUNNEL_PROTOCOLS: TunnelProtocol[] = ['backhaul', 'rathole', 'gost', 'xray_reverse', 'frp', 'chisel', 'hysteria2', 'tuic', 'kcptun', 'udp2raw', 'ssh'];
 
 export const TRANSPORTS: Record<TunnelProtocol, string[]> = {
   backhaul: ['tcp', 'tcpmux', 'ws', 'wsmux', 'wss', 'wssmux', 'udp'],
   rathole: ['noise', 'tcp'],
   gost: ['tls', 'mtls', 'wss', 'tcp'],
   xray_reverse: ['reality', 'tls', 'none'],
+  frp: ['tcp', 'kcp', 'websocket'],
+  chisel: ['tls', 'ws'],
+  hysteria2: ['quic', 'salamander'],
+  tuic: ['quic'],
+  kcptun: ['fast3', 'fast2', 'fast', 'normal'],
+  udp2raw: ['faketcp', 'udp', 'icmp'],
+  ssh: ['ssh'],
 };
+
+/** Protocols that use a TLS certificate whose SNI the admin may set. */
+export function usesSNI(p: TunnelProtocol, transport: string, mode?: string): boolean {
+  switch (p) {
+    case 'xray_reverse':
+    case 'frp':
+    case 'hysteria2':
+    case 'tuic':
+      return true;
+    case 'gost':
+      return mode === 'relay' && transport !== 'tcp';
+    case 'backhaul':
+      return transport.startsWith('wss');
+    case 'chisel':
+      return transport === 'tls';
+    default:
+      return false;
+  }
+}
 
 /** Whether the protocol over this transport carries tcp or udp. */
 export function carries(p: TunnelProtocol, transport: string, l4: 'tcp' | 'udp'): boolean {
@@ -20,8 +46,15 @@ export function carries(p: TunnelProtocol, transport: string, l4: 'tcp' | 'udp')
       return transport === 'udp' ? l4 === 'udp' : l4 === 'tcp';
     case 'rathole':
     case 'gost':
+    case 'frp':
+    case 'chisel':
+    case 'hysteria2':
+    case 'tuic':
+    case 'kcptun':
+    case 'udp2raw':
       return true;
     case 'xray_reverse':
+    case 'ssh':
       return l4 === 'tcp';
   }
 }
@@ -29,7 +62,8 @@ export function carries(p: TunnelProtocol, transport: string, l4: 'tcp' | 'udp')
 /** Which server listens on the tunnel port ('' = none: GOST forward). */
 export function controlOn(p: TunnelProtocol, mode?: string): 'entry' | 'exit' | '' {
   if (p === 'gost') return mode === 'forward' ? '' : 'exit';
-  return 'entry';
+  if (p === 'backhaul' || p === 'rathole' || p === 'xray_reverse' || p === 'frp') return 'entry';
+  return 'exit';
 }
 
 /** The tunnel holding `port` on `server` (0 = main), apart from tunnel

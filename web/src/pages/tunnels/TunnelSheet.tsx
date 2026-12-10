@@ -7,14 +7,26 @@ import { Field, Switch } from '@/components/misc';
 import { Sheet } from '@/components/Overlay';
 import { Select } from '@/components/Select';
 import { useI18n, type MessageKey } from '@/i18n';
-import { carries, controlOn, inboundHolder, realIPCapable, TRANSPORTS, TUNNEL_PROTOCOLS, tunnelHolder } from '@/lib/tunnels';
+import { carries, controlOn, inboundHolder, realIPCapable, TRANSPORTS, TUNNEL_PROTOCOLS, tunnelHolder, usesSNI } from '@/lib/tunnels';
 import { okNodeAddr } from '../nodes/NodeSheet';
 import { confirmAction, toast } from '@/store/feedback';
 import u from '../users/Users.module.css';
 import s from './Tunnels.module.css';
 import { TunnelTraffic } from './TunnelTraffic';
 
-const LABELS: Record<TunnelProtocol, string> = { backhaul: 'Backhaul', rathole: 'Rathole', gost: 'GOST', xray_reverse: 'Xray reverse' };
+const LABELS: Record<TunnelProtocol, string> = {
+  backhaul: 'Backhaul',
+  rathole: 'Rathole',
+  gost: 'GOST',
+  xray_reverse: 'Xray reverse',
+  frp: 'frp',
+  chisel: 'Chisel',
+  hysteria2: 'Hysteria 2',
+  tuic: 'TUIC',
+  kcptun: 'kcptun (KCP)',
+  udp2raw: 'udp2raw',
+  ssh: 'SSH',
+};
 export const protoLabel = (p: TunnelProtocol) => LABELS[p] ?? p;
 
 type Step = 'protocol' | 'servers' | 'ports' | 'review';
@@ -373,8 +385,8 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
                 {t('tun.realIPOn')}
               </p>
             )}
-            {mode !== 'forward' && (
-              <Field label={t('tun.transport')}>
+            {mode !== 'forward' && TRANSPORTS[p].length > 1 && (
+              <Field label={p === 'kcptun' ? t('tun.kcpMode') : p === 'udp2raw' ? t('tun.rawMode') : t('tun.transport')}>
                 <div className="seg seg--wrap" role="radiogroup" aria-label={t('tun.transport')}>
                   {TRANSPORTS[p].map((tr) => (
                     <button key={tr} type="button" role="radio" aria-checked={d.options.transport === tr} className="ltr" onClick={() => patchO({ transport: tr })}>
@@ -385,6 +397,9 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
               </Field>
             )}
             {p === 'xray_reverse' && d.options.transport === 'none' && <p className={s.warn}>{t('tun.noneWarn')}</p>}
+            {p === 'udp2raw' && <p className={s.warn}>{t('tun.udp2rawWarn')}</p>}
+            {p === 'chisel' && d.options.transport === 'ws' && <p className={s.note}>{t('tun.chiselWsNote')}</p>}
+            {p === 'ssh' && <p className={s.note}>{t('tun.sshNote')}</p>}
             {ctrlOn ? (
               <Field label={t('tun.control')} hint={t('tun.controlHint', { server: srvName(ctrlOn === 'exit' ? d.exit_node_id : d.entry_node_id) })} error={showErr('control')} optional>
                 <input className="input ltr" dir="ltr" inputMode="numeric" value={d.control_port ? String(d.control_port) : ''} onChange={(e) => patch({ control_port: num(e.target.value) })} aria-invalid={!!errors.control} />
@@ -451,7 +466,7 @@ export function TunnelSheet({ open, tunnel, onClose, nodes, tunnels, inbounds, o
             <details className={s.more}>
               <summary>{t('tun.more')}</summary>
               <div className={s.moreBody}>
-                {(p === 'xray_reverse' || (p === 'gost' && mode === 'relay' && d.options.transport !== 'tcp') || (p === 'backhaul' && d.options.transport.startsWith('wss'))) && (
+                {usesSNI(p, d.options.transport, mode) && (
                   <Field label={t('tun.sni')} hint={t('tun.sniHint')} optional>
                     <input className="input ltr" dir="ltr" value={d.options.sni ?? ''} onChange={(e) => patchO({ sni: e.target.value })} placeholder="www.speedtest.net" spellCheck={false} autoCapitalize="off" />
                   </Field>
