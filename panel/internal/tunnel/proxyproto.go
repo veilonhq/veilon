@@ -40,7 +40,8 @@ import (
 //   - KCP and udp2raw (GOST relay over KCP): GOST's handler metadata, as
 //     for the GOST relay.
 //   - SSH (Veilon's own): the entry writes the header into the channel.
-//   - Chisel, Hysteria 2 and TUIC: the shim, as for Rathole.
+//   - Chisel and TUIC: the shim, as for Rathole.
+//   - Hysteria 2: Veilon's own hot forwards on the entry write it (hot.go).
 //   - GOST forward mode is not covered: the exit's inbound port has to be
 //     public there, so a header could be forged by anyone reaching it.
 
@@ -90,7 +91,7 @@ func needsShim(protocol, transport string, fwds []Forward) bool {
 		return false
 	}
 	switch protocol {
-	case Rathole, Chisel, Hy2, TUIC:
+	case Rathole, Chisel, TUIC:
 		return true
 	case Backhaul:
 		return !backhaulNative(transport, fwds)

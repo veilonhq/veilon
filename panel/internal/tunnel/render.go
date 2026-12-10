@@ -34,6 +34,8 @@ type Plan struct {
 	ProbeL4 string
 	// Shims add the PROXY header in front of the tool (entry only).
 	Shims []Shim
+	// Hot carries the TCP forwards in Veilon (Hysteria 2, see hot.go).
+	Hot *HotPlan
 }
 
 // Defaults fills missing options with the protocol's defaults. Secrets are
@@ -136,7 +138,7 @@ func Render(s Side, dir string) (Plan, error) {
 	case Chisel:
 		p.Proc, err = renderChisel(s, o, dir)
 	case Hy2:
-		p.Proc, err = renderHy2(s, o, dir)
+		p.Proc, p.Hot, err = renderHy2(s, o, dir)
 	case TUIC:
 		p.Proc, err = renderTUIC(s, o, dir)
 	case KCP:

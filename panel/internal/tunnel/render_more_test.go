@@ -96,7 +96,8 @@ func TestChiselFingerprint(t *testing.T) {
 func TestRenderHy2AndTUICACL(t *testing.T) {
 	_, ex := moreSide(t, Hy2, "salamander", RoleExit, web, dns)
 	h := string(ex.Proc.Files["hysteria.json"])
-	for _, w := range []string{`"direct(127.0.0.1, tcp/8443)"`, `"direct(10.0.0.5, udp/5353)"`, `"reject(all)"`, `"salamander"`} {
+	// tcp targets are locked by Veilon's gate (hot.go), udp ones by the ACL
+	for _, w := range []string{`"gate(all, tcp/*)"`, `"direct(10.0.0.5, udp/5353)"`, `"reject(all)"`, `"salamander"`} {
 		if !strings.Contains(h, w) {
 			t.Fatalf("hysteria server lacks %s:\n%s", w, h)
 		}

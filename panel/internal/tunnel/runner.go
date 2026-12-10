@@ -50,6 +50,8 @@ type live struct {
 	st     Status
 	log    []string
 	plan   Plan
+	// hot is the side's current forwards for hot forwards (hot.go).
+	hot *hotSet
 }
 
 func (r *Runner) init() {
@@ -77,7 +79,9 @@ func sideKey(s Side) string {
 }
 
 // Apply replaces the sides this server runs: removed or changed sides stop,
-// new or changed ones start. Unchanged sides keep running untouched.
+// new or changed ones start. Unchanged sides keep running untouched, and so
+// do sides of a protocol with hot forwards whose only change is in their
+// TCP forwards: those get the new forwards without a restart (hot.go).
 func (r *Runner) Apply(sides []Side) error {
 	r.init()
 	want := map[int64]Side{}
@@ -92,13 +96,26 @@ func (r *Runner) Apply(sides []Side) error {
 	}
 	r.mu.Lock()
 	var stop []*live
+	var hot []*live
 	for id, l := range r.sides {
-		if s, ok := want[id]; !ok || sideKey(s) != l.key {
+		s, ok := want[id]
+		switch {
+		case ok && sideKey(s) == l.key:
+		case ok && l.side.Protocol == s.Protocol && hotCapable(s.Protocol) && hotKey(s) == hotKey(l.side):
+			// l.side stays the side it was started with (the goroutines
+			// read it); the new forwards go to l.hot.
+			l.key = sideKey(s)
+			l.hot.update(s)
+			hot = append(hot, l)
+		default:
 			stop = append(stop, l)
 			delete(r.sides, id)
 		}
 	}
 	r.mu.Unlock()
+	for _, l := range hot {
+		slog.Info("tunnel forwards changed without a restart", "tunnel", l.side.ID, "role", l.side.Role)
+	}
 	for _, l := range stop {
 		l.cancel()
 		<-l.done
@@ -111,7 +128,7 @@ func (r *Runner) Apply(sides []Side) error {
 			continue
 		}
 		ctx, cancel := context.WithCancel(r.ctx)
-		l := &live{side: s, key: sideKey(s), cancel: cancel, done: make(chan struct{}), st: Status{ID: s.ID, Role: s.Role}}
+		l := &live{side: s, key: sideKey(s), cancel: cancel, done: make(chan struct{}), st: Status{ID: s.ID, Role: s.Role}, hot: newHotSet(s)}
 		r.mu.Lock()
 		r.sides[id] = l
 		r.mu.Unlock()
@@ -356,6 +373,13 @@ func (r *Runner) runSide(ctx context.Context, l *live) {
 				}
 			})
 		}(sh)
+	}
+	if plan.Hot != nil {
+		shims.Add(1)
+		go func() {
+			defer shims.Done()
+			r.runHot(ctx, l, plan.Hot)
+		}()
 	}
 	if idle {
 		<-ctx.Done()

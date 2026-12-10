@@ -173,28 +173,41 @@ func hy2ACL(a allowedTarget) string {
 	return fmt.Sprintf("direct(%s, %s/%d)", a.Host, a.Proto, a.Port)
 }
 
-func renderHy2(s Side, o Options, dir string) (Proc, error) {
+// renderHy2 renders Hysteria 2. Its TCP forwards are hot (hot.go): the
+// client takes none of them itself but opens a SOCKS5 listener Veilon
+// dials through, and the server sends TCP streams to Veilon's gate, so the
+// config (and the process) stays the same when they change. UDP forwards
+// and the probe stay in the config.
+func renderHy2(s Side, o Options, dir string) (Proc, *HotPlan, error) {
 	if o.CertPEM == "" || o.KeyPEM == "" {
-		return Proc{}, fmt.Errorf("tunnel %d: hysteria2 needs a certificate", s.ID)
+		return Proc{}, nil, fmt.Errorf("tunnel %d: hysteria2 needs a certificate", s.ID)
 	}
 	var obfs obj
 	if o.Transport == "salamander" {
 		if o.Obfs == "" {
-			return Proc{}, fmt.Errorf("tunnel %d: salamander password missing", s.ID)
+			return Proc{}, nil, fmt.Errorf("tunnel %d: salamander password missing", s.ID)
 		}
 		obfs = obj{"type": "salamander", "salamander": obj{"password": o.Obfs}}
 	}
+	port, err := shimPort()
+	if err != nil {
+		return Proc{}, nil, fmt.Errorf("tunnel %d: hot forwards: %v", s.ID, err)
+	}
+	hp := &HotPlan{Socks: hostPort("127.0.0.1", port), User: "v" + randHex(6), Pass: randHex(16), Gate: s.Role == RoleExit}
 	files := map[string][]byte{}
 	var c obj
 	if s.Role == RoleExit {
-		var acl []string
+		acl := []string{hy2ACL(allowedTarget{echoHost, s.ProbePort, "tcp"})}
 		for _, a := range allowedTargets(s, "tcp") {
-			acl = append(acl, hy2ACL(a))
+			if a.Proto == "udp" {
+				acl = append(acl, hy2ACL(a))
+			}
 		}
-		acl = append(acl, "reject(all)")
+		acl = append(acl, "gate(all, tcp/*)", "reject(all)")
 		c = obj{"listen": fmt.Sprintf(":%d", s.ControlPort),
 			"tls":            obj{"cert": filepath.Join(dir, "cert.pem"), "key": filepath.Join(dir, "key.pem")},
 			"auth":           obj{"type": "password", "password": o.Token},
+			"outbounds":      []any{obj{"name": "gate", "type": "socks5", "socks5": obj{"addr": hp.Socks, "username": hp.User, "password": hp.Pass}}},
 			"acl":            obj{"inline": acl},
 			"speedTest":      false,
 			"disableUDP":     false,
@@ -204,17 +217,14 @@ func renderHy2(s Side, o Options, dir string) (Proc, error) {
 		tcp := []any{obj{"listen": hostPort("127.0.0.1", s.ProbePort), "remote": hostPort(echoHost, s.ProbePort)}}
 		var udp []any
 		for _, f := range s.Forwards {
-			e := obj{"listen": fwdListen(f), "remote": hostPort(fwdHost(f), f.TargetPort)}
 			if f.Proto == "udp" {
-				e["timeout"] = "60s"
-				udp = append(udp, e)
-			} else {
-				tcp = append(tcp, e)
+				udp = append(udp, obj{"listen": fwdListen(f), "remote": hostPort(fwdHost(f), f.TargetPort), "timeout": "60s"})
 			}
 		}
 		c = obj{"server": hostPort(s.Peer, s.ControlPort), "auth": o.Token,
 			"tls":           obj{"sni": o.SNI, "ca": filepath.Join(dir, "cert.pem")},
-			"tcpForwarding": tcp}
+			"tcpForwarding": tcp,
+			"socks5":        obj{"listen": hp.Socks, "username": hp.User, "password": hp.Pass, "disableUDP": true}}
 		if len(udp) > 0 {
 			c["udpForwarding"] = udp
 		}
@@ -224,9 +234,9 @@ func renderHy2(s Side, o Options, dir string) (Proc, error) {
 		c["obfs"] = obfs
 	}
 	// A short idle timeout with frequent keepalives: when the other end
-	// restarts (a config push restarts both), the client notices the dead
-	// QUIC connection in seconds instead of the default 30 s.
-	// (keepAlivePeriod is a client option.)
+	// restarts (a change of the tunnel itself restarts both), the client
+	// notices the dead QUIC connection in seconds instead of the default
+	// 30 s. (keepAlivePeriod is a client option.)
 	if s.Role == RoleExit {
 		c["quic"] = obj{"maxIdleTimeout": "8s"}
 	} else {
@@ -238,7 +248,7 @@ func renderHy2(s Side, o Options, dir string) (Proc, error) {
 	if s.Role == RoleEntry {
 		mode = "client"
 	}
-	return Proc{Tool: "hysteria", Args: []string{mode, "-c", filepath.Join(dir, "hysteria.json"), "--disable-update-check", "-l", "warn"}, Files: files}, nil
+	return Proc{Tool: "hysteria", Args: []string{mode, "-c", filepath.Join(dir, "hysteria.json"), "--disable-update-check", "-l", "warn"}, Files: files}, hp, nil
 }
 
 // --------------------------------------------------- TUIC (sing-box) ---
