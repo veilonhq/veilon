@@ -1123,7 +1123,6 @@ const en: Record<MessageKey, string> = {
   'srv.title': 'Traffic by server',
   'srv.main': 'Main server',
   'srv.total': 'All servers',
-  'srv.removed': 'Removed node {name}',
   'srv.period.24h': 'Last 24 hours',
   'srv.period.7d': 'Last 7 days',
   'srv.period.30d': 'Last 30 days',

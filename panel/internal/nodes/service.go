@@ -423,6 +423,11 @@ func (s *Service) Delete(id int64) error {
 				return err
 			}
 		}
+		// Its per-server traffic history goes with it (the traffic stays
+		// counted on the users and in their own usage).
+		if err := tx.Where("node_id = ?", id).Delete(&db.TrafficPoint{}).Error; err != nil {
+			return err
+		}
 		return tx.Delete(&db.Node{}, id).Error
 	})
 	if err == nil {

@@ -1122,7 +1122,6 @@ const fa = {
   'srv.title': 'ترافیک به تفکیک سرور',
   'srv.main': 'سرور اصلی',
   'srv.total': 'مجموع همه سرورها',
-  'srv.removed': 'نود حذف شده {name}',
   'srv.period.24h': '۲۴ ساعت گذشته',
   'srv.period.7d': '۷ روز گذشته',
   'srv.period.30d': '۳۰ روز گذشته',

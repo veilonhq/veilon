@@ -6,8 +6,9 @@ import s from './ServerTraffic.module.css';
 
 /**
  * Each server's share of users' usage in the chart's window: the main
- * server, every node and the total. Shown only when there are nodes (or
- * history from removed ones); with the main server alone it says nothing
+ * server, every existing node (a deleted node's rows are gone) and the
+ * total of the rows shown. Shown only when there are nodes; with the main
+ * server alone it says nothing
  * the chart does not.
  */
 export function ServerTraffic({ servers, range, showTitle = false }: { servers: ST[] | undefined; range: TrafficRange; showTitle?: boolean }) {
@@ -29,7 +30,7 @@ export function ServerTraffic({ servers, range, showTitle = false }: { servers: 
         {servers.map((x) => {
           const v = x.up + x.down;
           const pct = total > 0 ? (v / total) * 100 : 0;
-          const name = x.id === 0 ? t('srv.main') : x.removed ? t('srv.removed', { name: x.name }) : x.name;
+          const name = x.id === 0 ? t('srv.main') : x.name;
           return (
             <li key={x.id} className={x.id === 0 ? s.main : ''}>
               <span className={s.name}>

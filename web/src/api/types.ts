@@ -107,7 +107,6 @@ export type TrafficRange = '24h' | '7d' | '30d';
 export interface ServerTraffic {
   id: number;
   name: string;
-  removed?: boolean;
   up: number;
   down: number;
 }

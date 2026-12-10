@@ -76,7 +76,20 @@ func open(driver, dsn string) (*gorm.DB, error) {
 		}
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	PruneOrphanTraffic(gdb)
 	return gdb, nil
+}
+
+// PruneOrphanTraffic deletes per-server traffic points of nodes that no
+// longer exist (left by older versions, which kept them after a node was
+// deleted). The main server's points (node_id 0) are kept. Users' own
+// counted usage is not touched. Returns the number of rows removed.
+func PruneOrphanTraffic(gdb *gorm.DB) int64 {
+	res := gdb.Where("node_id <> 0 AND node_id NOT IN (?)", gdb.Table("nodes").Select("id")).Delete(&TrafficPoint{})
+	if res.Error != nil {
+		return 0
+	}
+	return res.RowsAffected
 }
 
 // IsNotFound reports whether err is a record-not-found error.

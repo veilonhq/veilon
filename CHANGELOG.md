@@ -7,11 +7,13 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 ### فارسی
 
 - **IP واقعی کاربر از طریق تانل**: ورودی های Xray که از تانل ارائه می شوند حالا IP واقعی کاربر را می بینند (PROXY protocol نسخه 2)، پس محدودیت IP، لاگ IP و مسدود کردن IP برایشان کار می کند؛ IP مسدود شده روی پورت تانل سرور ورودی بسته می شود. برای رله GOST، Xray reverse، Backhaul و Rathole؛ فوروارد ساده GOST پشتیبانی نمی شود. هر دو سر تانل باید ایجنت جدید داشته باشند. این ورودی ها روی سرور خروجی فقط روی 127.0.0.1 گوش می دهند و دیگر مستقیم در دسترس نیستند. UDP، sing-box، MTProto و AmneziaWG پوشش داده نمی شوند. آدرس سرور ها هیچ وقت شمرده یا مسدود نمی شود. [راهنما](docs/fa/tunnels.md)
+- کارت **ترافیک به تفکیک سرور** دیگر ردیف «نود حذف شده» نشان نمی دهد: با حذف نود، آمار ترافیک آن سرور هم پاک می شود، ردیف های جامانده از نسخه های قبل هنگام اجرای پنل پاک می شوند و **مجموع همه سرورها** با ردیف های نمایش داده شده برابر است. مصرف شمرده شده کاربران تغییری نمی کند.
 - منوی **بیشتر** در موبایل حالا داخل صفحه جا می شود: ارتفاعش به فضای بین نوار پایین و بالای صفحه (با ناحیه امن) محدود است و فهرست گزینه ها اسکرول می خورد، تا بالاترین گزینه هم در دسترس باشد؛ انتخاب زبان و پوسته پایین منو همیشه دیده می شود.
 
 ### English
 
 - **Real client IP through tunnels**: Xray inbounds served through a tunnel now see the client's real IP (PROXY protocol v2), so IP limits, the IP log and IP bans work for them; a banned IP is dropped on the entry server's tunnel port. Works with GOST relay, Xray reverse, Backhaul and Rathole; GOST plain forward is not supported. Both ends of the tunnel need the new agent. On the exit server these inbounds listen on 127.0.0.1 only and are no longer reachable directly. UDP, sing-box, MTProto and AmneziaWG are not covered. Server addresses are never counted or banned. [Guide](docs/en/tunnels.md)
+- The **Traffic by server** card no longer shows a "Removed node" row: deleting a node deletes its per-server traffic stats, rows left by older versions are removed when the panel starts, and **All servers** matches the rows shown. Users' counted usage is unchanged.
 - The mobile **More** menu now fits the screen: its height is capped to the space between the bottom bar and the top of the screen (safe area included) and the item list scrolls, so the top item is reachable again; the language and theme switches at the bottom stay visible.
 
 ## v0.3.16 (2026-11-30)

@@ -5,7 +5,6 @@ package stats
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -414,15 +413,15 @@ func Traffic(gdb *gorm.DB, window, bucket time.Duration, now time.Time, loc *tim
 type ServerTotal struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-	// Removed: the node was deleted since.
-	Removed bool  `json:"removed,omitempty"`
-	Up      int64 `json:"up"`
-	Down    int64 `json:"down"`
+	Up   int64  `json:"up"`
+	Down int64  `json:"down"`
 }
 
 // TrafficByServer is Traffic for one server (server != nil: 0 = main
 // server, otherwise a node id) or for all, plus every server's total over
-// the same window. The totals add up exactly to the sum of all points.
+// the same window: the main server and each existing node. Points of a
+// node that no longer exists are skipped everywhere, so the totals add up
+// exactly to the sum of all points.
 func TrafficByServer(gdb *gorm.DB, window, bucket time.Duration, now time.Time, loc *time.Location, server *int64) ([]Point, []ServerTotal, error) {
 	edges := Edges(now, window, bucket, loc)
 	if len(edges) < 2 {
@@ -442,8 +441,7 @@ func TrafficByServer(gdb *gorm.DB, window, bucket time.Duration, now time.Time, 
 	for _, r := range rows {
 		st := by[r.NodeID]
 		if st == nil {
-			st = &ServerTotal{ID: r.NodeID, Name: fmt.Sprintf("#%d", r.NodeID), Removed: true}
-			by[r.NodeID] = st
+			continue // a deleted node
 		}
 		st.Up += r.Up
 		st.Down += r.Down
