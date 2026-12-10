@@ -88,13 +88,17 @@ type Policy struct {
 	// AdBlockAll blocks ads for everyone; otherwise AdBlockUsers (groups).
 	AdBlockAll   bool
 	AdBlockUsers []string
+	// AdultAll blocks adult sites for every served user; otherwise
+	// AdultUsers (the users whose own, group or global setting is on).
+	AdultAll   bool
+	AdultUsers []string
 	// Firewall maps a user email to the user's own block list (domains
 	// and IPs, package userfw), sent to the blackhole for that user only.
 	Firewall map[string]userfw.Rules
 }
 
 // policyRules renders the policy as routing rules (before the defaults).
-func policyRules(p Policy, geosite bool, aliases map[string]string) ([]any, []string) {
+func policyRules(p Policy, geosite, adultCat bool, aliases map[string]string) ([]any, []string) {
 	var rules []any
 	users := func(emails ...string) []string { return withAliases(emails, aliases) }
 	var warn []string
@@ -119,6 +123,18 @@ func policyRules(p Policy, geosite bool, aliases map[string]string) ([]any, []st
 			rules = append(rules, obj{"type": "field", "domain": []string{AdsGeosite}, "outboundTag": "blocked"})
 		} else {
 			rules = append(rules, obj{"type": "field", "user": users(p.AdBlockUsers...), "domain": []string{AdsGeosite}, "outboundTag": "blocked"})
+		}
+	}
+	if p.AdultAll || len(p.AdultUsers) > 0 {
+		switch {
+		case !geosite:
+			warn = append(warn, "adult content filter: geosite.dat is missing (run: veilon geo update)")
+		case !adultCat:
+			warn = append(warn, "adult content filter: geosite.dat has no category-porn (run: veilon geo update)")
+		case p.AdultAll:
+			rules = append(rules, obj{"type": "field", "domain": []string{AdultGeosite}, "outboundTag": TagBlocked})
+		default:
+			rules = append(rules, obj{"type": "field", "user": users(p.AdultUsers...), "domain": []string{AdultGeosite}, "outboundTag": TagBlocked})
 		}
 	}
 	return rules, warn
@@ -291,6 +307,16 @@ func loadPolicy(gdb *gorm.DB, served map[int64]db.User) Policy {
 			p.BlockedIPs[e] = append(p.BlockedIPs[e], b.IP)
 		}
 	}
+	// Adult content filter: the user's own setting, then the group's, then
+	// the global one.
+	adultGroups := map[int64]string{}
+	{
+		var gs []db.Group
+		gdb.Select("id", "adult_filter").Where("adult_filter <> ''").Find(&gs)
+		for _, g := range gs {
+			adultGroups[g.ID] = g.AdultFilter
+		}
+	}
 	adGroups := map[int64]bool{}
 	if !p.AdBlockAll {
 		var gs []db.Group
@@ -312,6 +338,13 @@ func loadPolicy(gdb *gorm.DB, served map[int64]db.User) Policy {
 		if u.GroupID != nil && adGroups[*u.GroupID] {
 			p.AdBlockUsers = append(p.AdBlockUsers, Email(&u))
 		}
+		g := ""
+		if u.GroupID != nil {
+			g = adultGroups[*u.GroupID]
+		}
+		if db.AdultEffective(st.AdultBlock, g, u.AdultFilter) {
+			p.AdultUsers = append(p.AdultUsers, Email(&u))
+		}
 		if u.Firewall != "" {
 			if r := userfw.Render(userfw.Split(u.Firewall)); !r.Empty() {
 				if p.Firewall == nil {
@@ -320,6 +353,10 @@ func loadPolicy(gdb *gorm.DB, served map[int64]db.User) Policy {
 				p.Firewall[Email(&u)] = r
 			}
 		}
+	}
+	// Everyone served has it: one rule without a user list.
+	if len(p.AdultUsers) > 0 && len(p.AdultUsers) == len(ids) {
+		p.AdultAll, p.AdultUsers = true, nil
 	}
 	return p
 }
@@ -351,6 +388,9 @@ func Build(in *Input) ([]byte, error) {
 		if in.RealIP[ib.ID] {
 			acceptRealIP(x)
 		}
+		if in.Policy.AdultFor(in.Users[ib.ID]) {
+			ensureSniffing(x)
+		}
 		ibs = append(ibs, x)
 	}
 	if b := bridgeInbound(in); b != nil {
@@ -359,7 +399,12 @@ func Build(in *Input) ([]byte, error) {
 	rules := []any{
 		obj{"type": "field", "inboundTag": []string{"api"}, "outboundTag": "api"},
 	}
-	pr, warn := policyRules(in.Policy, fileExists(filepath.Join(in.AssetDir, "geosite.dat")), in.ProxyAliases)
+	geosite := filepath.Join(in.AssetDir, "geosite.dat")
+	adultCat := false
+	if in.Policy.AdultAll || len(in.Policy.AdultUsers) > 0 {
+		adultCat = HasGeositeCategory(geosite, "category-porn")
+	}
+	pr, warn := policyRules(in.Policy, fileExists(geosite), adultCat, in.ProxyAliases)
 	rules = append(rules, pr...)
 	in.Skipped = append(in.Skipped, warn...)
 	t := in.Template
@@ -386,6 +431,58 @@ func Build(in *Input) ([]byte, error) {
 	}
 	renderTemplate(cfg, t, rules, in.Usernames, in.ProxyAliases)
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// AdultFor reports whether the adult content filter applies to any of
+// these users.
+func (p *Policy) AdultFor(us []db.User) bool {
+	if len(us) == 0 {
+		return false
+	}
+	if p.AdultAll {
+		return true
+	}
+	if len(p.AdultUsers) == 0 {
+		return false
+	}
+	on := make(map[string]bool, len(p.AdultUsers))
+	for _, e := range p.AdultUsers {
+		on[e] = true
+	}
+	for i := range us {
+		if on[Email(&us[i])] {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureSniffing turns sniffing on for an inbound whose users have the
+// adult content filter, so connections made to a bare IP are matched by
+// their TLS SNI, HTTP Host or QUIC name. An admin's own sniffing is kept;
+// only what the filter needs is added (http, tls and quic, and not
+// metadata-only, which never reads the name). Sniffing the filter turns on
+// is route-only: the destination stays what the client asked for.
+func ensureSniffing(x obj) {
+	sn, _ := x["sniffing"].(obj)
+	if sn == nil {
+		x["sniffing"] = obj{"enabled": true, "destOverride": append([]string(nil), inbounds.DefaultSniffDest...), "routeOnly": true}
+		return
+	}
+	sn["enabled"] = true
+	delete(sn, "metadataOnly")
+	cur, _ := sn["destOverride"].([]string)
+	have := map[string]bool{}
+	for _, d := range cur {
+		have[d] = true
+	}
+	out := append([]string(nil), cur...)
+	for _, d := range inbounds.DefaultSniffDest {
+		if !have[d] {
+			out = append(out, d)
+		}
+	}
+	sn["destOverride"] = out
 }
 
 // acceptRealIP makes an inbound served through a real-IP tunnel read the

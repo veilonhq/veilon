@@ -241,6 +241,8 @@ func cmdServe(args []string) error {
 		Tunnels:  tunSvc,
 		Live:     func(id int64) []string { return connGuard.Tracker.Live(id, time.Now().UTC()) },
 		Telegram: tgBot,
+		// Ad/torrent/adult blocking toggles: re-render main and nodes now.
+		OnCoreSettings: func() { reloadAll(); connGuard.Refresh() },
 		OnListenerChange: func() {
 			select {
 			case restartListener <- struct{}{}:

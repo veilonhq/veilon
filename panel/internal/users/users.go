@@ -70,12 +70,16 @@ type View struct {
 	DailyLimit        int64   `json:"daily_limit"`
 	DailyUsed         int64   `json:"daily_used"`
 	BlockTorrent      bool    `json:"block_torrent"`
-	WindowFrom        string  `json:"window_from"`
-	WindowTo          string  `json:"window_to"`
-	WindowDays        int     `json:"window_days"`
-	SuspendReason     string  `json:"suspend_reason"`
-	GroupID           *int64  `json:"group_id"`
-	AdminID           *int64  `json:"admin_id"`
+	// AdultFilter is the user's own adult content filter setting
+	// ("inherit", "on", "off"), which wins over the group's and the
+	// global one (db.AdultEffective).
+	AdultFilter   string `json:"adult_filter"`
+	WindowFrom    string `json:"window_from"`
+	WindowTo      string `json:"window_to"`
+	WindowDays    int    `json:"window_days"`
+	SuspendReason string `json:"suspend_reason"`
+	GroupID       *int64 `json:"group_id"`
+	AdminID       *int64 `json:"admin_id"`
 }
 
 // Input is the create/patch payload.
@@ -103,6 +107,7 @@ type Input struct {
 	TrafficMultiplier util.Opt[float64] `json:"traffic_multiplier"`
 	DailyLimit        util.Opt[int64]   `json:"daily_limit"`
 	BlockTorrent      util.Opt[bool]    `json:"block_torrent"`
+	AdultFilter       util.Opt[string]  `json:"adult_filter"`
 	WindowFrom        util.Opt[string]  `json:"window_from"`
 	WindowTo          util.Opt[string]  `json:"window_to"`
 	WindowDays        util.Opt[int]     `json:"window_days"`
@@ -205,7 +210,7 @@ func (s *Service) ToView(u *db.User, inboundIDs []int64, host string) View {
 		IPLimit: u.IPLimit, DeviceLimit: u.DeviceLimit, RequireHWID: u.RequireHWID,
 		SpeedLimitDown: kbpsToMbps(u.SpeedDownKbps), SpeedLimitUp: kbpsToMbps(u.SpeedUpKbps),
 		TrafficMultiplier: u.Multiplier(), DailyLimit: u.DailyLimit, DailyUsed: u.DailyUsed,
-		BlockTorrent: u.BlockTorrent, WindowFrom: u.WindowFrom, WindowTo: u.WindowTo, WindowDays: u.WindowDays,
+		BlockTorrent: u.BlockTorrent, AdultFilter: db.AdultAPI(u.AdultFilter), WindowFrom: u.WindowFrom, WindowTo: u.WindowTo, WindowDays: u.WindowDays,
 		SuspendReason: u.SuspendReason, GroupID: u.GroupID, AdminID: u.AdminID,
 	}
 	v.Online = IsOnline(u.ID, s.now())

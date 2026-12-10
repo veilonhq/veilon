@@ -90,6 +90,13 @@ func applyLimits(u *db.User, in *Input) error {
 	if in.BlockTorrent.Set {
 		u.BlockTorrent = in.BlockTorrent.Val
 	}
+	if in.AdultFilter.Set {
+		m, ok := db.NormAdult(in.AdultFilter.Val)
+		if !ok {
+			return verr("adult_filter must be inherit, on or off")
+		}
+		u.AdultFilter = m
+	}
 	if in.WindowFrom.Set {
 		u.WindowFrom = strings.TrimSpace(in.WindowFrom.Val)
 	}
@@ -174,27 +181,31 @@ type GroupDefaults struct {
 
 // GroupView is the API representation of a group.
 type GroupView struct {
-	ID         int64         `json:"id"`
-	Name       string        `json:"name"`
-	Color      string        `json:"color"`
-	AdBlock    bool          `json:"ad_block"`
-	InboundIDs []int64       `json:"inbound_ids"`
-	Defaults   GroupDefaults `json:"defaults"`
-	Users      int64         `json:"users"`
-	CreatedAt  time.Time     `json:"created_at"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Color   string `json:"color"`
+	AdBlock bool   `json:"ad_block"`
+	// AdultFilter overrides the global adult content filter for the
+	// members ("inherit", "on", "off").
+	AdultFilter string        `json:"adult_filter"`
+	InboundIDs  []int64       `json:"inbound_ids"`
+	Defaults    GroupDefaults `json:"defaults"`
+	Users       int64         `json:"users"`
+	CreatedAt   time.Time     `json:"created_at"`
 }
 
 // GroupInput is the create/patch payload of a group.
 type GroupInput struct {
-	Name       util.Opt[string]        `json:"name"`
-	Color      util.Opt[string]        `json:"color"`
-	AdBlock    util.Opt[bool]          `json:"ad_block"`
-	InboundIDs util.Opt[[]int64]       `json:"inbound_ids"`
-	Defaults   util.Opt[GroupDefaults] `json:"defaults"`
+	Name        util.Opt[string]        `json:"name"`
+	Color       util.Opt[string]        `json:"color"`
+	AdBlock     util.Opt[bool]          `json:"ad_block"`
+	AdultFilter util.Opt[string]        `json:"adult_filter"`
+	InboundIDs  util.Opt[[]int64]       `json:"inbound_ids"`
+	Defaults    util.Opt[GroupDefaults] `json:"defaults"`
 }
 
 func groupView(g *db.Group, n int64) GroupView {
-	v := GroupView{ID: g.ID, Name: g.Name, Color: g.Color, AdBlock: g.AdBlock, InboundIDs: []int64{}, Users: n, CreatedAt: g.CreatedAt}
+	v := GroupView{ID: g.ID, Name: g.Name, Color: g.Color, AdBlock: g.AdBlock, AdultFilter: db.AdultAPI(g.AdultFilter), InboundIDs: []int64{}, Users: n, CreatedAt: g.CreatedAt}
 	_ = json.Unmarshal([]byte(g.InboundIDs), &v.InboundIDs)
 	_ = json.Unmarshal([]byte(g.Defaults), &v.Defaults)
 	if v.InboundIDs == nil {
@@ -267,6 +278,13 @@ func (s *Service) SaveGroup(id int64, in *GroupInput) (*GroupView, error) {
 	}
 	if in.AdBlock.Set {
 		g.AdBlock = in.AdBlock.Val
+	}
+	if in.AdultFilter.Set {
+		m, ok := db.NormAdult(in.AdultFilter.Val)
+		if !ok {
+			return nil, verr("adult_filter must be inherit, on or off")
+		}
+		g.AdultFilter = m
 	}
 	if in.InboundIDs.Set {
 		ids, err := s.validateInbounds(s.DB, in.InboundIDs.Val)

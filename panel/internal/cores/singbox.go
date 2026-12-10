@@ -53,6 +53,16 @@ func SingboxConfig(in *xray.Input, bridgePort int) ([]byte, error) {
 	var ibs, outs, rules []any
 	outs = append(outs, obj{"type": "block", "tag": "block"})
 	seenUser := map[int64]bool{}
+	// Adult content filter: the users it applies to are sniffed (TLS SNI,
+	// HTTP Host, QUIC) and rejected for the geosite category, the same
+	// list Xray blocks behind the bridge (geosite.dat, refreshed by geo
+	// updates), carried inline as a rule-set.
+	adult := map[string]bool{}
+	for _, e := range in.Policy.AdultUsers {
+		adult[e] = true
+	}
+	adultSet := singboxAdultRuleSet(in)
+	adultOn := func(name string) bool { return adultSet != nil && (in.Policy.AdultAll || adult[name]) }
 	for i := range in.Inbounds {
 		ib := &in.Inbounds[i]
 		if inbounds.Engine(ib.Protocol) != inbounds.EngineSingbox {
@@ -96,6 +106,11 @@ func SingboxConfig(in *xray.Input, bridgePort int) ([]byte, error) {
 					rules = append(rules, obj{"auth_user": []string{name}, "source_ip_cidr": cidrs, "action": "reject"})
 				}
 				rules = append(rules, singboxFirewall(name, in.Policy.Firewall[name])...)
+				if adultOn(name) {
+					rules = append(rules,
+						obj{"auth_user": []string{name}, "action": "sniff"},
+						obj{"auth_user": []string{name}, "rule_set": []string{SingboxAdultTag}, "action": "reject"})
+				}
 				rules = append(rules, obj{"auth_user": []string{name}, "outbound": tag})
 			}
 		}
@@ -107,11 +122,15 @@ func SingboxConfig(in *xray.Input, bridgePort int) ([]byte, error) {
 	if len(ibs) == 0 {
 		return nil, nil
 	}
+	route := obj{"rules": rules, "final": "block"}
+	if adultSet != nil && singboxUses(rules, SingboxAdultTag) {
+		route["rule_set"] = []any{adultSet}
+	}
 	cfg := obj{
 		"log":       obj{"level": "info", "timestamp": true},
 		"inbounds":  ibs,
 		"outbounds": outs,
-		"route":     obj{"rules": rules, "final": "block"},
+		"route":     route,
 	}
 	return json.MarshalIndent(cfg, "", "  ")
 }
@@ -170,6 +189,68 @@ func singboxInbound(ib *inbounds.View, dataDir, listen string, users, ssUsers []
 			"method": ib.SSMethod, "password": ib.SSServerKey, "users": ssUsers}}
 	}
 	return []any{base}
+}
+
+// SingboxAdultTag is the rule-set of the adult content filter.
+const SingboxAdultTag = "geosite-category-porn"
+
+// singboxAdultRuleSet renders geosite.dat's category-porn as an inline
+// sing-box rule-set (nil when nobody has the filter, or the category is
+// missing: Xray then reports it and nothing is blocked here either).
+func singboxAdultRuleSet(in *xray.Input) obj {
+	if !in.Policy.AdultAll && len(in.Policy.AdultUsers) == 0 {
+		return nil
+	}
+	ds, err := xray.GeositeCategory(filepath.Join(in.AssetDir, "geosite.dat"), "category-porn")
+	if err != nil || len(ds) == 0 {
+		return nil
+	}
+	var full, suffix, keyword, regex []string
+	for _, d := range ds {
+		switch d.Type {
+		case "full":
+			full = append(full, d.Value)
+		case "domain":
+			// The name itself and its subdomains (not other names that
+			// merely end the same way), as the user firewall does.
+			full = append(full, d.Value)
+			suffix = append(suffix, "."+d.Value)
+		case "keyword":
+			keyword = append(keyword, d.Value)
+		case "regexp":
+			regex = append(regex, d.Value)
+		}
+	}
+	r := obj{}
+	if len(full) > 0 {
+		r["domain"] = full
+	}
+	if len(suffix) > 0 {
+		r["domain_suffix"] = suffix
+	}
+	if len(keyword) > 0 {
+		r["domain_keyword"] = keyword
+	}
+	if len(regex) > 0 {
+		r["domain_regex"] = regex
+	}
+	return obj{"type": "inline", "tag": SingboxAdultTag, "rules": []any{r}}
+}
+
+// singboxUses reports whether a rule names the rule-set.
+func singboxUses(rules []any, tag string) bool {
+	for _, r := range rules {
+		if m, ok := r.(obj); ok {
+			if rs, ok := m["rule_set"].([]string); ok {
+				for _, t := range rs {
+					if t == tag {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 // singboxFirewall renders one user's own block list as reject rules ahead

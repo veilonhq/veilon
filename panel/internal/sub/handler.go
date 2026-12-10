@@ -96,7 +96,21 @@ func (s *Service) Extras(u *db.User, ibs []inbounds.View) Extras {
 			}
 		}
 	}
+	ex.Adult = AdultFor(s.DB, u)
 	return ex
+}
+
+// AdultFor reports whether the adult content filter applies to a user:
+// the user's own setting, then the group's, then the global one.
+func AdultFor(gdb *gorm.DB, u *db.User) bool {
+	g := ""
+	if u.GroupID != nil {
+		var grp db.Group
+		if gdb.Select("id", "adult_filter").Where("id = ?", *u.GroupID).Limit(1).Find(&grp).Error == nil {
+			g = grp.AdultFilter
+		}
+	}
+	return db.AdultEffective(db.LoadSettings(gdb).AdultBlock, g, u.AdultFilter)
 }
 
 // CertPinsFull returns certificate and public-key pins by cert id.

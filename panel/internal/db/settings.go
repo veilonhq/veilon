@@ -23,6 +23,7 @@ const (
 	KeyLanguage       = "language"
 	KeyAdBlock        = "ad_block"
 	KeyBlockTorrent   = "block_torrent"
+	KeyAdultBlock     = "adult_block"
 
 	KeyJWTSecret   = "_jwt_secret"
 	KeyXrayAPIPort = "_xray_api_port"
@@ -55,6 +56,9 @@ type Settings struct {
 	AdBlock bool `json:"ad_block"`
 	// BlockTorrent blocks BitTorrent for every user (per-user otherwise).
 	BlockTorrent bool `json:"block_torrent"`
+	// AdultBlock blocks adult sites (geosite:category-porn) for every user
+	// whose group and own setting do not say otherwise.
+	AdultBlock bool `json:"adult_block"`
 }
 
 // GetSetting returns a raw setting value ("" if missing).
@@ -118,6 +122,7 @@ func LoadSettings(gdb *gorm.DB) Settings {
 	}
 	s.AdBlock = m[KeyAdBlock] == "true"
 	s.BlockTorrent = m[KeyBlockTorrent] != "false" // on unless turned off
+	s.AdultBlock = m[KeyAdultBlock] == "true"
 	s.PanelPort, _ = strconv.Atoi(m[KeyPanelPort])
 	s.SubUpdateHours, _ = strconv.Atoi(m[KeySubUpdateHours])
 	if v := strings.TrimSpace(m[KeyPanelCertID]); v != "" && v != "0" {
@@ -160,6 +165,7 @@ func SaveSettings(gdb *gorm.DB, s Settings) error {
 		KeyLanguage:       s.Language,
 		KeyAdBlock:        strconv.FormatBool(s.AdBlock),
 		KeyBlockTorrent:   strconv.FormatBool(s.BlockTorrent),
+		KeyAdultBlock:     strconv.FormatBool(s.AdultBlock),
 	}
 	return gdb.Transaction(func(tx *gorm.DB) error {
 		for k, v := range kv {

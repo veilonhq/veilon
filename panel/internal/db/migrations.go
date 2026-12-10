@@ -308,6 +308,12 @@ var migrations = []migration{
 		`ALTER TABLE inbounds ADD COLUMN tunnel_id BIGINT NOT NULL DEFAULT 0`,
 		`ALTER TABLE inbounds ADD COLUMN tunnel_port INTEGER NOT NULL DEFAULT 0`,
 	}},
+	// Adult content filter: per-user and per-group override of the global
+	// setting ('' = inherit, 'on', 'off'). Additive: everyone inherits.
+	{16, "adult filter", []string{
+		`ALTER TABLE users ADD COLUMN adult_filter VARCHAR(8) NOT NULL DEFAULT ''`,
+		`ALTER TABLE user_groups ADD COLUMN adult_filter VARCHAR(8) NOT NULL DEFAULT ''`,
+	}},
 }
 
 type schemaMigration struct {

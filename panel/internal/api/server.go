@@ -58,6 +58,10 @@ type Server struct {
 	// OnListenerChange is called (after the response is written) when the
 	// panel port or certificate changed and the listener must restart.
 	OnListenerChange func()
+	// OnCoreSettings is called when a setting that the cores' configs are
+	// rendered from changed (ad blocking, torrent blocking, adult content
+	// filter): main and nodes re-render and apply it right away.
+	OnCoreSettings func()
 	// Live returns a user's live client IPs (connection guard; may be nil).
 	Live func(userID int64) []string
 	// PanelLogs holds the panel's own log (may be nil).

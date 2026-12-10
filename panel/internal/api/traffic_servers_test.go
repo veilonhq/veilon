@@ -95,10 +95,19 @@ func TestTrafficBreakdownByServer(t *testing.T) {
 	if body["traffic_total_up"].(float64) != 38 || body["traffic_total_down"].(float64) != 312 {
 		t.Fatalf("dashboard total %v/%v", body["traffic_total_up"], body["traffic_total_down"])
 	}
-	// a deleted node's history stays, marked as removed
+	// a deleted node's leftover rows are not shown, and the total is the
+	// sum of the rows shown
 	srv.DB.Delete(&db.Node{}, fr.ID)
-	_, _, by = get("")
-	if by["#"+itoa(int(fr.ID))] != (srvT{6, 8}) {
+	tu, td, by = get("")
+	if _, ok := by["#"+itoa(int(fr.ID))]; ok || len(by) != 2 {
 		t.Fatalf("removed node %+v", by)
+	}
+	su, sd = 0, 0
+	for _, v := range by {
+		su += v.up
+		sd += v.down
+	}
+	if su != tu || sd != td || tu != 32 || td != 304 {
+		t.Fatalf("after delete servers sum %v/%v, total %v/%v", su, sd, tu, td)
 	}
 }

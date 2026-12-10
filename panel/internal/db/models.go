@@ -87,6 +87,9 @@ type User struct {
 	DailyUsed    int64
 	DailyResetAt *time.Time
 	BlockTorrent bool
+	// AdultFilter overrides the group and global adult content filter
+	// ("" = inherit, "on", "off").
+	AdultFilter string `gorm:"column:adult_filter"`
 	// Allowed time window in panel time ("HH:MM"; empty = always) and
 	// weekdays as a bitmask (bit 0 = Sunday; 0 = every day).
 	WindowFrom string
@@ -115,6 +118,9 @@ type Group struct {
 	Name    string
 	Color   string
 	AdBlock bool
+	// AdultFilter overrides the global adult content filter for members
+	// ("" = inherit, "on", "off"); a user's own setting wins over it.
+	AdultFilter string `gorm:"column:adult_filter"`
 	// InboundIDs is a JSON array of default inbound ids for new members.
 	InboundIDs string `gorm:"column:inbound_ids"`
 	// Defaults is a JSON object of default limits for new members.

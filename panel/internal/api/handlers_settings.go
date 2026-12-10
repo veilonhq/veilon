@@ -98,6 +98,9 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request, a *db.Adm
 	s.ReloadSettings()
 	audit.Log(s.DB, a, "settings.update", string(body), s.clientIP(r))
 	writeJSON(w, 200, cur)
+	if coreSettingsChanged(old, cur) && s.OnCoreSettings != nil {
+		s.OnCoreSettings()
+	}
 	listenerChanged := cur.PanelPort != old.PanelPort || !sameID(cur.PanelCertID, old.PanelCertID)
 	if listenerChanged && s.OnListenerChange != nil {
 		if f, ok := w.(http.Flusher); ok {
@@ -110,6 +113,12 @@ func (s *Server) patchSettings(w http.ResponseWriter, r *http.Request, a *db.Adm
 			s.OnListenerChange()
 		})
 	}
+}
+
+// coreSettingsChanged reports whether a setting the Xray/sing-box configs
+// (main and nodes) are rendered from changed.
+func coreSettingsChanged(a, b db.Settings) bool {
+	return a.AdBlock != b.AdBlock || a.BlockTorrent != b.BlockTorrent || a.AdultBlock != b.AdultBlock
 }
 
 func sameID(a, b *int64) bool {

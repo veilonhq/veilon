@@ -123,7 +123,16 @@ type Extras struct {
 	// Tunnels by inbound id: inbounds served through a tunnel get one
 	// link to the tunnel's entry server and entry port instead.
 	Tunnels map[int64]inbounds.TunnelTarget
+	// Adult: the adult content filter applies to this user. WireGuard and
+	// AmneziaWG have no domain routing on the server, so their configs get
+	// a family DNS instead (DNS-only: a client that sets its own DNS gets
+	// around it).
+	Adult bool
 }
+
+// FamilyDNS are the resolvers WireGuard and AmneziaWG configs get when the
+// adult content filter applies (Cloudflare for Families, malware + adult).
+var FamilyDNS = []string{"1.1.1.3", "1.0.0.3"}
 
 // Address picks the address clients should connect to for an inbound.
 func Address(ib *inbounds.View, s db.Settings, reqHost string) string {
@@ -218,6 +227,9 @@ func BuildProxiesX(u *db.User, ibs []inbounds.View, s db.Settings, reqHost strin
 			peer := ex.Peers[ib.ID]
 			p.WG = &WGClient{PrivateKey: peer.PrivateKey, PeerPublicKey: st.PublicKey, PresharedKey: peer.PresharedKey,
 				Address: peer.Address, MTU: st.MTU, DNS: st.DNS, Keepalive: st.Keepalive}
+			if ex.Adult {
+				p.WG.DNS = append([]string(nil), FamilyDNS...)
+			}
 			if ib.Protocol == inbounds.AmneziaWG {
 				p.WG.AWG = st.AWG
 			}
