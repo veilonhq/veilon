@@ -261,6 +261,7 @@ A node is another server running `veilon node`. The panel pushes the Xray config
 - `GET /tunnels/{id}/traffic?days=30` → `{days, bucket, points:[{t, up, down}], up, down, forwards:[{listen, proto, up, down}], total}`: the tunnel's traffic history in the panel's timezone, `bucket` `hour` for `days` 1-2 and `day` up to 31 (400 outside 1-31, 404 for an unknown tunnel); `up`/`down`/`forwards` cover the window, `total` is the all-time `traffic` above. Deleting a tunnel deletes its counts. Counting needs `nft` on the entry server.
 - Node agents announce `tunnel` (runs tunnels), `tunnel_real_ip` (real client IP) and `tunnel_more` (the protocols added in this version) in `caps`; a node without `tunnel_more` is not sent frp, Chisel, Hysteria 2, TUIC, kcptun, udp2raw or SSH tunnels and the tunnel shows that the node needs an update.
 - `GET /tunnels/{id}`, `PATCH /tunnels/{id}`, `DELETE /tunnels/{id}` (409 while the tunnel serves inbounds).
+- `POST /tunnels/{id}/restart` → the tunnel: both ends start again (a new `options.restarts` count changes both sides; agents older than v0.3.18 ignore it). 400 `field: enabled` for a disabled tunnel, 404 for an unknown one. Audit action `tunnel.restart`.
 - Inbounds take `tunnel_id` and `tunnel_port` to be served through a tunnel; links then use the entry server's address and port.
 - Audit: `tunnel.create`, `tunnel.update`, `tunnel.delete`. Guide: [docs/en/tunnels.md](en/tunnels.md)
 

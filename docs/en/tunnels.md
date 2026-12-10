@@ -45,6 +45,8 @@ Notes on the newer protocols:
 3. Add ports: entry port → target port on the exit server. Ports are locked per server like inbound ports.
 4. The card shows status, latency, ports and traffic. "Up" means the panel really reached this tunnel's exit through it.
 
+**Restart:** in the tunnel's edit sheet, **Restart** starts both ends again (for example after a network problem on one of the servers). Open connections drop for a few seconds. Nodes need an agent from this version; an older agent ignores it. Also in the Telegram bot.
+
 ## Traffic counter
 
 Each tunnel counts what it carries, per port, on its entry server: **upload** is what clients send in, **download** what goes back to them. The card shows the totals, and the tunnel's detail shows a chart (per hour for the last 1-2 days, per day up to 31 days, in the panel's timezone) and each port's share.
@@ -82,7 +84,8 @@ Inbounds served through a tunnel get their clients' real IP (PROXY protocol v2),
 ## Limits
 
 - The traffic counter counts on the entry server only, per port; it does not split by user (user traffic is counted on the inbound).
-- After a change that restarts both ends (adding or editing a port, an inbound served through the tunnel), QUIC and KCP tunnels (Hysteria 2, TUIC, frp kcp, kcptun, udp2raw) can take a few seconds to carry traffic again.
+- On Hysteria 2, adding, editing or removing TCP ports (an inbound served through the tunnel included) does not restart the tunnel: Veilon carries those ports itself through the Hysteria client's SOCKS5 and lets only the tunnel's own targets through on the exit server. So the first connection after the change works, and open connections on other ports stay up.
+- Changes that restart both ends (protocol, transport, servers, UDP ports, Restart, and any port change on other protocols) can make QUIC and KCP tunnels (Hysteria 2, TUIC, frp kcp, kcptun, udp2raw) take a few seconds to carry traffic again.
 - With GOST forward, and for UDP, sing-box, MTProto and AmneziaWG inbounds, the exit server sees the tunnel's address, so IP limits and the IP log are off for them (see Real client IP).
 - A tunnel that serves inbounds cannot be deleted or moved to other servers.
 
