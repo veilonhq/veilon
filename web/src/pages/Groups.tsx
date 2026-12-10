@@ -1,4 +1,4 @@
-import { Plus, ShieldBan, Users as UsersIcon, Waypoints } from 'lucide-react';
+import { EyeOff, Plus, ShieldBan, Users as UsersIcon, Waypoints } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { useGroups, useInbounds } from '@/api/hooks';
 import type { Group } from '@/api/types';
@@ -70,6 +70,12 @@ export default function GroupsPage() {
                     <span className="chip chip--active" title={t('grp.adBlock')}>
                       <ShieldBan size={12} />
                       {t('grp.adBlockShort')}
+                    </span>
+                  )}
+                  {g.adult_filter === 'on' && (
+                    <span className="chip chip--active" title={t('adult.title')}>
+                      <EyeOff size={12} />
+                      {t('grp.adultShort')}
                     </span>
                   )}
                 </span>

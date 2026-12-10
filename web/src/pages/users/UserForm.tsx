@@ -1,7 +1,8 @@
 import { Cable, Check, ChevronDown, Clock, Gauge, HardDrive, KeyRound, Loader2, Minus, Plus, ShieldBan, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useCreateUser, useGroups, useUpdateUser, useUser } from '@/api/hooks';
-import type { Group, Inbound, ResetStrategy, UserInput, UserLimits } from '@/api/types';
+import type { AdultMode, Group, Inbound, ResetStrategy, UserInput, UserLimits } from '@/api/types';
+import { AdultFilterField } from '@/components/AdultFilter';
 import { Sheet } from '@/components/Overlay';
 import { Field, PasswordInput, Skeleton, Switch } from '@/components/misc';
 import { Select } from '@/components/Select';
@@ -179,6 +180,7 @@ export function UserForm({ open, editId, onClose, onSaved, inbounds }: Props) {
     else y.add(k);
     return y;
   });
+  const [adult, setAdult] = useState<AdultMode>('inherit');
   const [touched, setTouched] = useState(false);
   const [serverErr, setServerErr] = useState<string | null>(null);
 
@@ -210,6 +212,7 @@ export function UserForm({ open, editId, onClose, onSaved, inbounds }: Props) {
       setProxyUser(u.proxy_username ?? '');
       setProxyPass(u.proxy_password ?? '');
       setFw(u.firewall ?? []);
+      setAdult(u.adult_filter ?? 'inherit');
     } else {
       setUsername('');
       setLimitGb(30);
@@ -227,6 +230,7 @@ export function UserForm({ open, editId, onClose, onSaved, inbounds }: Props) {
       setProxyUser('');
       setProxyPass('');
       setFw([]);
+      setAdult('inherit');
     }
     setFwDraft('');
     setFwErr(null);
@@ -312,6 +316,7 @@ export function UserForm({ open, editId, onClose, onSaved, inbounds }: Props) {
       daily_limit: Math.round(lim.daily_limit),
       group_id: groupId,
       firewall: fwList,
+      adult_filter: adult,
     };
     // hidden (no HTTP/Mixed/SOCKS inbound selected): the stored login is kept as it is
     if (proxyOn) Object.assign(body, { proxy_username: proxyUser.trim(), proxy_password: proxyPass.trim() });
@@ -376,10 +381,11 @@ export function UserForm({ open, editId, onClose, onSaved, inbounds }: Props) {
   const connSum = [lim.ip_limit ? t('form.sum.ips', { n: n(lim.ip_limit) }) : '', lim.device_limit ? t('form.sum.devices', { n: n(lim.device_limit) }) : '', lim.require_hwid ? 'HWID' : ''].filter(Boolean).join(sep) || t('form.sum.none');
   const speedSum =
     lim.speed_limit_down || lim.speed_limit_up ? `↓ ${lim.speed_limit_down ? n(lim.speed_limit_down) : '∞'} · ↑ ${lim.speed_limit_up ? n(lim.speed_limit_up) : '∞'} Mbps` : t('form.sum.none');
-  const accessSum = [groupId ? groups.find((g) => g.id === groupId)?.name ?? '' : '', t('form.sum.inbounds', { n: n(ibs.length) }), lim.block_torrent ? t('badge.torrent') : ''].filter(Boolean).join(sep);
+  const accessSum = [groupId ? groups.find((g) => g.id === groupId)?.name ?? '' : '', t('form.sum.inbounds', { n: n(ibs.length) }), lim.block_torrent ? t('badge.torrent') : '', adult === 'on' ? t('badge.adult') : ''].filter(Boolean).join(sep);
 
   const fwSum = fw.length ? t('form.fwCount', { n: n(fw.length) }) : t('form.sum.none');
   const awgOn = ibs.some((id) => inbounds.find((i) => i.id === id)?.protocol === 'amneziawg');
+  const wgOn = ibs.some((id) => ['amneziawg', 'wireguard'].includes(inbounds.find((i) => i.id === id)?.protocol ?? ''));
 
   const modes: ExpMode[] = editing ? ['keep', 'days', 'never', 'hold'] : ['days', 'never', 'hold'];
 
@@ -638,6 +644,8 @@ export function UserForm({ open, editId, onClose, onSaved, inbounds }: Props) {
               </span>
               <Switch checked={lim.block_torrent} onChange={(v) => L('block_torrent', v)} label={t('form.blockTorrent')} />
             </div>
+
+            <AdultFilterField value={adult} onChange={setAdult} inheritFrom="group" wg={wgOn} />
           </Sec>
 
           <Sec id="firewall" icon={ShieldBan} title={t('form.sec.firewall')} summary={fwSum} open={openSecs.has('firewall')} onToggle={toggleSec}>

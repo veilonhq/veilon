@@ -1,7 +1,8 @@
 import { Cable, Check, Clock, Gauge, HardDrive, KeyRound, Loader2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useDeleteGroup, useSaveGroup } from '@/api/hooks';
-import type { Group, GroupDefaults, Inbound, ResetStrategy, UserLimits } from '@/api/types';
+import type { AdultMode, Group, GroupDefaults, Inbound, ResetStrategy, UserLimits } from '@/api/types';
+import { AdultFilterField } from '@/components/AdultFilter';
 import { Sheet } from '@/components/Overlay';
 import { Field, Switch } from '@/components/misc';
 import { useI18n } from '@/i18n';
@@ -36,6 +37,7 @@ export function GroupForm({ open, group, onClose, inbounds }: Props) {
   const [name, setName] = useState('');
   const [color, setColor] = useState(GROUP_COLORS[0]);
   const [adBlock, setAdBlock] = useState(false);
+  const [adult, setAdult] = useState<AdultMode>('inherit');
   const [ibs, setIbs] = useState<number[]>([]);
   const [limitGb, setLimitGb] = useState(0);
   const [reset, setReset] = useState<ResetStrategy>('no_reset');
@@ -63,6 +65,7 @@ export function GroupForm({ open, group, onClose, inbounds }: Props) {
     setName(group?.name ?? '');
     setColor(group?.color || GROUP_COLORS[0]);
     setAdBlock(!!group?.ad_block);
+    setAdult(group?.adult_filter ?? 'inherit');
     setIbs(group ? group.inbound_ids : inbounds.filter((i) => i.enabled).map((i) => i.id));
     setLimitGb(d.data_limit ? gb(d.data_limit) : group ? 0 : 30);
     setReset(d.reset_strategy ?? 'no_reset');
@@ -120,6 +123,7 @@ export function GroupForm({ open, group, onClose, inbounds }: Props) {
           name: name.trim(),
           color,
           ad_block: adBlock,
+          adult_filter: adult,
           inbound_ids: ibs,
           defaults: buildDefaults(),
         },
@@ -223,6 +227,8 @@ export function GroupForm({ open, group, onClose, inbounds }: Props) {
           </span>
           <Switch checked={adBlock} onChange={setAdBlock} label={t('grp.adBlock')} />
         </div>
+
+        <AdultFilterField value={adult} onChange={setAdult} inheritFrom="global" wg />
 
         <p className={s.grpNote}>{t('grp.defaultsHint')}</p>
 

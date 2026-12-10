@@ -245,6 +245,13 @@ export default function SettingsPage() {
                 </span>
                 <Switch checked={!!draft.block_torrent} onChange={(v) => set('block_torrent', v)} label={t('set.blockTorrent')} />
               </div>
+              <div className={s.switchCard} data-adult-global="">
+                <span>
+                  <strong>{t('set.adultBlock')}</strong>
+                  <small>{t('set.adultBlockHint')}</small>
+                </span>
+                <Switch checked={!!draft.adult_block} onChange={(v) => set('adult_block', v)} label={t('set.adultBlock')} />
+              </div>
             </div>
           </Section>
 

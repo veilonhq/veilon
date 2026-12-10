@@ -158,6 +158,8 @@ export interface User {
   daily_limit: number;
   daily_used: number;
   block_torrent: boolean;
+  /** own adult content filter: inherit = the group's, then the global setting */
+  adult_filter: AdultMode;
   /** "HH:MM" in panel time, empty = always */
   window_from: string;
   window_to: string;
@@ -200,7 +202,11 @@ export interface UserInput extends Partial<UserLimits> {
   proxy_password?: string;
   /** replaces the user's block list ([] clears it) */
   firewall?: string[];
+  adult_filter?: AdultMode;
 }
+
+/** Adult content filter of a user or group (inherit = next level up). */
+export type AdultMode = 'inherit' | 'on' | 'off';
 
 export interface GroupDefaults extends Partial<UserLimits> {
   data_limit?: number;
@@ -214,13 +220,15 @@ export interface Group {
   name: string;
   color: string;
   ad_block: boolean;
+  /** adult content filter for members (their own setting wins) */
+  adult_filter: AdultMode;
   inbound_ids: number[];
   defaults: GroupDefaults;
   users: number;
   created_at: string;
 }
 
-export type GroupInput = Pick<Group, 'name' | 'color' | 'ad_block' | 'inbound_ids' | 'defaults'>;
+export type GroupInput = Pick<Group, 'name' | 'color' | 'ad_block' | 'inbound_ids' | 'defaults'> & { adult_filter?: AdultMode };
 
 export interface ConnIP {
   id: number;
@@ -703,6 +711,8 @@ export interface Settings {
   ad_block?: boolean;
   /** block BitTorrent for every user */
   block_torrent?: boolean;
+  /** block adult sites for users whose group and own setting do not say otherwise */
+  adult_block?: boolean;
 }
 
 export interface AuditEntry {

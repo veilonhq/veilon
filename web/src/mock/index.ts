@@ -160,7 +160,7 @@ function mkUser(id: number): User {
 }
 
 /** Deterministic per-user limits (own hash, so the main seed sequence is untouched). */
-function mockLimits(id: number, status: UserStatus): Omit<User, keyof Omit<User, 'ip_limit' | 'device_limit' | 'require_hwid' | 'speed_limit_down' | 'speed_limit_up' | 'traffic_multiplier' | 'daily_limit' | 'daily_used' | 'block_torrent' | 'window_from' | 'window_to' | 'window_days' | 'suspend_reason' | 'group_id' | 'admin_id'>> {
+function mockLimits(id: number, status: UserStatus): Omit<User, keyof Omit<User, 'ip_limit' | 'device_limit' | 'require_hwid' | 'speed_limit_down' | 'speed_limit_up' | 'traffic_multiplier' | 'daily_limit' | 'daily_used' | 'block_torrent' | 'adult_filter' | 'window_from' | 'window_to' | 'window_days' | 'suspend_reason' | 'group_id' | 'admin_id'>> {
   const h = (k: number) => ((id * 2654435761 + k * 40503) >>> 0) % 100;
   const daily = h(5) < 14 ? 2 * GB : 0;
   const win = h(7) < 10;
@@ -175,6 +175,7 @@ function mockLimits(id: number, status: UserStatus): Omit<User, keyof Omit<User,
     daily_limit: daily,
     daily_used: suspend === 'daily' ? daily : daily ? Math.floor((h(15) / 100) * daily) : 0,
     block_torrent: h(6) < 25,
+    adult_filter: h(16) < 8 ? 'on' : h(16) < 12 ? 'off' : 'inherit',
     window_from: win ? '08:00' : '',
     window_to: win ? '18:00' : '',
     window_days: win ? 0b1011111 : 0, // bit 0 = Sunday; Friday (bit 5) off
@@ -185,9 +186,9 @@ function mockLimits(id: number, status: UserStatus): Omit<User, keyof Omit<User,
 }
 
 const groups: Group[] = [
-  { id: 1, name: 'VIP', color: '#8b7cff', ad_block: true, inbound_ids: [1, 2, 6], defaults: { data_limit: 100 * GB, expire_days: 30, ip_limit: 3, traffic_multiplier: 1 }, users: 0, created_at: iso(now() - 50 * DAY) },
-  { id: 2, name: 'خانواده', color: '#34c37b', ad_block: false, inbound_ids: [1, 5], defaults: { data_limit: 50 * GB, expire_days: 30, block_torrent: true }, users: 0, created_at: iso(now() - 30 * DAY) },
-  { id: 3, name: 'آزمایشی', color: '#f2a93b', ad_block: false, inbound_ids: [1], defaults: { data_limit: 2 * GB, expire_days: 1, ip_limit: 1, device_limit: 1, speed_limit_down: 10, speed_limit_up: 5 }, users: 0, created_at: iso(now() - 10 * DAY) },
+  { id: 1, name: 'VIP', color: '#8b7cff', ad_block: true, adult_filter: 'inherit', inbound_ids: [1, 2, 6], defaults: { data_limit: 100 * GB, expire_days: 30, ip_limit: 3, traffic_multiplier: 1 }, users: 0, created_at: iso(now() - 50 * DAY) },
+  { id: 2, name: 'خانواده', color: '#34c37b', ad_block: false, adult_filter: 'on', inbound_ids: [1, 5], defaults: { data_limit: 50 * GB, expire_days: 30, block_torrent: true }, users: 0, created_at: iso(now() - 30 * DAY) },
+  { id: 3, name: 'آزمایشی', color: '#f2a93b', ad_block: false, adult_filter: 'inherit', inbound_ids: [1], defaults: { data_limit: 2 * GB, expire_days: 1, ip_limit: 1, device_limit: 1, speed_limit_down: 10, speed_limit_up: 5 }, users: 0, created_at: iso(now() - 10 * DAY) },
 ];
 
 /** Connection log per user, generated on first read. */
@@ -234,7 +235,7 @@ function hex2(r: () => number, n: number) {
 }
 const LIMIT_DEFAULTS = {
   ip_limit: 0, device_limit: 0, require_hwid: false, speed_limit_down: 0, speed_limit_up: 0, traffic_multiplier: 1, daily_limit: 0, daily_used: 0,
-  block_torrent: false, window_from: '', window_to: '', window_days: 0, suspend_reason: '' as const, group_id: null, admin_id: null,
+  block_torrent: false, adult_filter: 'inherit' as const, window_from: '', window_to: '', window_days: 0, suspend_reason: '' as const, group_id: null, admin_id: null,
 };
 
 const users: User[] = Array.from({ length: 148 }, (_, i) => mkUser(i + 1));
@@ -294,7 +295,7 @@ function mockInboundConflict(b: Pick<Inbound, 'remark' | 'port' | 'protocol' | '
 let settings: Settings = {
   panel_port: 2087, panel_path: 'x7k2p9', panel_domain: 'edge.veilon.example', panel_cert_id: 1, sub_path: 'sub', sub_domain: '',
   sub_title: 'Veilon', sub_update_hours: 12, server_address: SERVER, timezone: 'Asia/Tehran', language: 'fa',
-  ad_block: false, block_torrent: true,
+  ad_block: false, block_torrent: true, adult_block: false,
 };
 
 let coreStarted = now() - 3 * DAY - 4 * 3_600_000;
@@ -469,7 +470,7 @@ function linksFor(u: User) {
 }
 
 function pickLimits(b: Partial<User>): Partial<User> {
-  const keys = ['ip_limit', 'device_limit', 'require_hwid', 'speed_limit_down', 'speed_limit_up', 'traffic_multiplier', 'daily_limit', 'block_torrent', 'window_from', 'window_to', 'window_days', 'group_id'] as const;
+  const keys = ['ip_limit', 'device_limit', 'require_hwid', 'speed_limit_down', 'speed_limit_up', 'traffic_multiplier', 'daily_limit', 'block_torrent', 'adult_filter', 'window_from', 'window_to', 'window_days', 'group_id'] as const;
   const out: Record<string, unknown> = {};
   for (const k of keys) if (b[k] !== undefined) out[k] = b[k];
   return out as Partial<User>;
@@ -755,7 +756,7 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     if (path === '/groups' && method === 'POST') {
       const b = body as Partial<GroupInput>;
       check({ color: '#8b7cff', ...b, name: b.name ?? '' }, 0);
-      const g: Group = { id: Math.max(0, ...groups.map((x) => x.id)) + 1, name: (b.name ?? '').trim(), color: (b.color ?? '#8b7cff').toLowerCase(), ad_block: !!b.ad_block, inbound_ids: b.inbound_ids ?? [], defaults: b.defaults ?? {}, users: 0, created_at: iso(now()) };
+      const g: Group = { id: Math.max(0, ...groups.map((x) => x.id)) + 1, name: (b.name ?? '').trim(), color: (b.color ?? '#8b7cff').toLowerCase(), ad_block: !!b.ad_block, adult_filter: b.adult_filter ?? 'inherit', inbound_ids: b.inbound_ids ?? [], defaults: b.defaults ?? {}, users: 0, created_at: iso(now()) };
       groups.push(g);
       addAudit('group.create', g.name);
       return view(g);
