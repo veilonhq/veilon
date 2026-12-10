@@ -63,6 +63,10 @@ Entry forms: `example.com` (also `domain:`, `*.`, a URL; the domain and its subd
 ```
 `reason` is one of `empty`, `too_long`, `bad_domain`, `bad_regexp`, `bad_ip`, `too_broad`, `unsupported`, `too_many` (`entry` is empty for `too_many`). Every change is audited as `user.firewall`. Saving rebuilds the configs, so cores restart briefly. Xray uses blackhole rules and sing-box reject rules per user; AmneziaWG applies IPv4 addresses and ranges with nftables (table `inet veilon_userfw`) on the main server and on nodes whose agent has the `userfw` capability (v0.3.13+). The node object carries `userfw_needs_update:true` when the node runs AmneziaWG inbounds with an agent that lacks it. An IP entry does not block traffic that reaches the site by its domain name; add the domain too.
 
+### Adult content filter
+
+Adult sites (`geosite:category-porn` from `geosite.dat`) blocked per level. `adult_block` (bool) in `GET/PATCH /settings` is the panel-wide switch; `adult_filter` (`"inherit"`, `"on"` or `"off"`; `"inherit"` when unset) on the User object (`POST /users`, `PATCH /users/{id}`) and on the Group object (`POST /groups`, `PATCH /groups/{id}`). The user's own value wins, then the group's, then `adult_block`. Any other value answers `400 validation_error`. A `PATCH /settings` that changes `adult_block`, `ad_block` or `block_torrent` re-renders the cores on the main server and every node at once. Xray gets a blackhole rule for the users it applies to and route-only sniffing on their inbounds; sing-box gets an inline rule-set with a reject per user; WireGuard/AmneziaWG client configs of those users get the DNS `1.1.1.3, 1.0.0.3` instead of the inbound's (DNS-only, a client can bypass it). Missing `geosite.dat` or category: nothing is blocked, the config warnings say so. Schema 16 (`users.adult_filter`, `user_groups.adult_filter`).
+
 ## Inbounds
 Inbound object:
 ```
@@ -208,7 +212,7 @@ Implemented in the backend (schema 5) and covered by unit tests; the web UI cove
 - IP limits are enforced with nftables (`table inet veilon_guard`, timed bans on inbound ports only). Speed limits are per connection: the connections of a limited user (client IP and port from the access log) get the user's conntrack mark (`table inet veilon_shape`), download is shaped by `tc` on the default interface on that mark and upload is policed by nftables on it, so other users behind the same IP are never slowed. AmneziaWG users are limited by their peer's tunnel address: download by an HTB tree (handle `7a:`) on the inbound's `vawg<id>` interface, upload by one named nftables limit per user (`table inet veilon_awgshape`); MTProto has no speed limits. The guard runs only for users that have a limit; when `nft` or `tc` are missing it logs one warning and does nothing.
 - `GET /users/{id}/connections` → `{ips:[{id, ip, country, first_seen, last_seen, count, blocked, live}], devices:[{id, hwid, os, os_version, model, user_agent, ip, country, first_seen, last_seen, count, blocked}]}`
 - `POST /users/{id}/ips` `{ip, blocked}`, `DELETE /users/{id}/ips/{ip_id}`, `PATCH /users/{id}/devices/{device_id}` `{blocked}`, `DELETE /users/{id}/devices/{device_id}`
-- Groups: `GET|POST /groups`, `PATCH|DELETE /groups/{id}`; Group `{id, name, color, ad_block, inbound_ids, defaults, users, created_at}`.
+- Groups: `GET|POST /groups`, `PATCH|DELETE /groups/{id}`; Group `{id, name, color, ad_block, adult_filter, inbound_ids, defaults, users, created_at}`.
 - Admins: `PATCH /admins/{id}` also accepts `permissions` (`users_view, users_create, users_edit, users_delete, all_users, inbounds, settings, certs, logs, groups`), `user_quota` and `traffic_quota`. Sub-admins created before permissions existed keep full access; a new sub-admin without `permissions` gets the four `users_*` flags and sees only its own users.
 
 ## Xray config (sudo only)
