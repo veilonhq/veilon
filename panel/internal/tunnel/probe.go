@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"bufio"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -65,9 +66,15 @@ func (e *Echo) serveTCP() {
 		go func() {
 			defer c.Close()
 			_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+			// A tunnel that adds the client's address to every stream
+			// (Backhaul proxy_protocol) puts a PROXY header first.
+			br := bufio.NewReader(c)
+			if _, err := ReadProxyHeader(br); err != nil {
+				return
+			}
 			for {
 				n := make([]byte, nonceLen)
-				if _, err := io.ReadFull(c, n); err != nil {
+				if _, err := io.ReadFull(br, n); err != nil {
 					return
 				}
 				if _, err := c.Write(answer(e.Secret, n)); err != nil {

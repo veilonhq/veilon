@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -80,6 +81,15 @@ type Guard struct {
 	fwRemote    bool
 	fwSig       string
 	fwNftFailed bool
+	// protected are server addresses never counted or banned (protect.go).
+	protected map[string]bool
+	// ProtectedIPs returns them (main server, nodes, tunnel ends; nil =
+	// loopback only); refreshed every minute.
+	ProtectedIPs func() []string
+	// ExtraPorts returns ports to guard besides the inbounds': the entry
+	// ports of inbounds served through tunnels that start on this server,
+	// where their clients' packets arrive.
+	ExtraPorts func() []int
 }
 
 type limit struct {
@@ -111,7 +121,7 @@ func (g *Guard) now() time.Time {
 // custom proxy username).
 func (g *Guard) ObserveEmail(email, ip string) {
 	id := userID(email)
-	if id <= 0 {
+	if id <= 0 || g.Protected(ip) {
 		return
 	}
 	g.Tracker.Observe(id, ip, g.now())
@@ -184,6 +194,14 @@ func (g *Guard) Refresh() {
 	var ports []int
 	g.DB.Model(&db.Inbound{}).Where("enabled = ? AND NOT (serve_main = ? AND id IN (?))", true, false,
 		g.DB.Table("node_inbounds").Select("inbound_id")).Pluck("port", &ports)
+	if g.ExtraPorts != nil {
+		ports = append(ports, g.ExtraPorts()...)
+	}
+	sort.Ints(ports)
+	ports = dedupInts(ports)
+	if g.ProtectedIPs != nil {
+		g.SetProtected(g.ProtectedIPs())
+	}
 	var bl []db.UserIP
 	g.DB.Select("user_id", "ip").Where("blocked = ?", true).Find(&bl)
 	blocked := make(map[string]bool, len(bl))
@@ -232,6 +250,16 @@ func (g *Guard) SetBlocked(m map[int64][]string) {
 	g.mu.Lock()
 	g.blocked = b
 	g.mu.Unlock()
+}
+
+func dedupInts(v []int) []int {
+	out := v[:0]
+	for i, x := range v {
+		if i == 0 || x != v[i-1] {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func sameInts(a, b []int) bool {
@@ -324,6 +352,9 @@ func (g *Guard) applyBans(bans []string) {
 	g.mu.Lock()
 	var fresh []string
 	for _, ip := range bans {
+		if alwaysProtected(ip) || g.protected[normIP(ip)] {
+			continue // a server's own address is never dropped
+		}
 		if until, ok := g.banned[ip]; !ok || now.After(until.Add(-30*time.Second)) {
 			fresh = append(fresh, ip)
 			g.banned[ip] = now.Add(BanTTL)

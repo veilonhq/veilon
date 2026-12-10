@@ -97,6 +97,9 @@ func (g *Guard) ObserveConnLine(line string) {
 // observeConn remembers a connection and, when its user is shaped right
 // now, queues it for the nft maps.
 func (g *Guard) observeConn(id int64, ip string, port int) {
+	if g.Protected(ip) {
+		return
+	}
 	if port == 0 {
 		return
 	}

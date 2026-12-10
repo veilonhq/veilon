@@ -13,7 +13,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -195,6 +197,12 @@ func cmdServe(args []string) error {
 		}
 	}
 	nodeMgr.BuildTunnels = tunSvc.Sides
+	// Real client IP through tunnels: the exit's Xray accepts the PROXY
+	// header on those inbounds, the IP guard drops banned clients on the
+	// entry ports here and never counts or bans a server's own address.
+	xray.TunnelRealIP = tunSvc.RealIPInbounds
+	connGuard.ExtraPorts = func() []int { return tunSvc.EntryPorts(0) }
+	connGuard.ProtectedIPs = func() []string { return resolveAll(append(guard.LocalIPs(), tunSvc.ServerAddresses()...)) }
 	tunSvc.Hook(inbSvc)
 	prevInbChange := inbSvc.OnChange
 	inbSvc.OnChange = func() { prevInbChange(); tunSvc.OnChange() }
@@ -258,7 +266,9 @@ func cmdServe(args []string) error {
 	go util.Supervise(ctx, "system stats", func(ctx context.Context) { sampler.Run(ctx, 3*time.Second) })
 	go util.Supervise(ctx, "update check", updates.Checker.Run)
 	go util.Supervise(ctx, "nodes", nodeMgr.Run)
-	go util.Supervise(ctx, "tunnels", func(ctx context.Context) { runMainTunnels(ctx, tunSvc, tunRunner, tunKick) })
+	go util.Supervise(ctx, "tunnels", func(ctx context.Context) {
+		runMainTunnels(ctx, tunSvc, tunRunner, tunKick, func() { core.RequestReload(); connGuard.Refresh() })
+	})
 	go util.Safe("public address", func() {
 		dctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
@@ -409,13 +419,56 @@ func acmeHTTPClient(file string) (*http.Client, error) {
 	}}, nil
 }
 
+// realIPSig is a stable text form of a real-IP inbound set.
+func realIPSig(m map[int64]bool) string {
+	ids := make([]int64, 0, len(m))
+	for id := range m {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return fmt.Sprint(ids)
+}
+
+// resolveAll turns host names into their IPs (IPs are kept as they are),
+// each lookup bounded by a short timeout.
+func resolveAll(hosts []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, h := range hosts {
+		h = strings.Trim(strings.TrimSpace(h), "[]")
+		if h == "" || seen[h] {
+			continue
+		}
+		seen[h] = true
+		if net.ParseIP(h) != nil {
+			out = append(out, h)
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ips, err := net.DefaultResolver.LookupHost(ctx, h)
+		cancel()
+		if err == nil {
+			out = append(out, ips...)
+		}
+	}
+	return out
+}
+
 // runMainTunnels keeps the main server's tunnel ends in line with the
 // panel: at once after a change, and every 10 s (inbounds served through a
 // tunnel, node addresses).
-func runMainTunnels(ctx context.Context, svc *tunnels.Service, r *tunnel.Runner, kick <-chan struct{}) {
+func runMainTunnels(ctx context.Context, svc *tunnels.Service, r *tunnel.Runner, kick <-chan struct{}, realIPChanged func()) {
 	go r.Run(ctx)
 	last := ""
+	lastRealIP := realIPSig(svc.RealIPInbounds())
 	apply := func() {
+		// The inbounds that take the real IP change when a node's agent
+		// gains the capability (or a tunnel changes): this server's Xray
+		// and IP guard follow.
+		if sig := realIPSig(svc.RealIPInbounds()); sig != lastRealIP {
+			lastRealIP = sig
+			realIPChanged()
+		}
 		sides, err := svc.Sides(0)
 		if err != nil {
 			slog.Warn("tunnels: render failed", "err", err)

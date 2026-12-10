@@ -25,6 +25,8 @@ type Plan struct {
 	ProbeAddr string
 	// ProbeL4 is tcp or udp.
 	ProbeL4 string
+	// Shims add the PROXY header in front of the tool (entry only).
+	Shims []Shim
 }
 
 // Defaults fills missing options with the protocol's defaults. Secrets are
@@ -96,6 +98,23 @@ func Render(s Side, dir string) (Plan, error) {
 		p.ProbeAddr = hostPort("127.0.0.1", s.ProbePort)
 	}
 	var err error
+	if s.Role == RoleEntry && needsShim(s.Protocol, o.Transport, s.Forwards) {
+		// The tool takes the real-IP forwards on 127.0.0.1:<free port>
+		// and a shim in front of it takes the public port.
+		fw := append([]Forward(nil), s.Forwards...)
+		for i := range fw {
+			if !fw[i].RealIP || fw[i].Proto != "tcp" {
+				continue
+			}
+			ip, perr := shimPort()
+			if perr != nil {
+				return Plan{}, fmt.Errorf("tunnel %d: real IP relay: %v", s.ID, perr)
+			}
+			p.Shims = append(p.Shims, Shim{Listen: fmt.Sprintf(":%d", fw[i].Listen), Upstream: hostPort("127.0.0.1", ip)})
+			fw[i].innerPort = ip
+		}
+		s.Forwards = fw
+	}
 	switch s.Protocol {
 	case Backhaul:
 		p.Proc, err = renderBackhaul(s, o, dir)
@@ -155,7 +174,16 @@ func renderBackhaul(s Side, o Options, dir string) (Proc, error) {
 		}
 		ports := []string{q(fmt.Sprintf("127.0.0.1:%d=%s", s.ProbePort, hostPort(echoHost, s.ProbePort)))}
 		for _, f := range s.Forwards {
+			if f.innerPort > 0 {
+				ports = append(ports, q(fmt.Sprintf("127.0.0.1:%d=%s", f.innerPort, target(f))))
+				continue
+			}
 			ports = append(ports, q(fmt.Sprintf("%d=%s", f.Listen, target(f))))
+		}
+		if backhaulNative(o.Transport, s.Forwards) {
+			// The client's address goes in front of every stream (the
+			// probe answer skips it).
+			b.WriteString("proxy_protocol = true\n")
 		}
 		fmt.Fprintf(&b, "ports = [%s]\n", strings.Join(ports, ", "))
 		files["backhaul.toml"] = []byte(b.String())
@@ -200,6 +228,8 @@ func renderRathole(s Side, o Options, dir string) (Proc, error) {
 			bind := hostPort("0.0.0.0", f.Listen)
 			if i == 0 {
 				bind = hostPort("127.0.0.1", f.Listen)
+			} else if f.innerPort > 0 {
+				bind = hostPort("127.0.0.1", f.innerPort)
 			}
 			fmt.Fprintf(&b, "\n[server.services.%s]\ntype = %s\nbind_addr = %s\n", name(i), q(f.Proto), q(bind))
 		}
@@ -273,8 +303,14 @@ func renderGOST(s Side, o Options, dir string) (Proc, error) {
 			chain := obj{"name": "tunnel", "hops": []any{obj{"name": "hop0", "nodes": []any{node}}}}
 			var svcs []any
 			add := func(name, listen string, f Forward) {
+				h := obj{"type": f.Proto, "chain": "tunnel"}
+				if f.RealIP && f.Proto == "tcp" {
+					// PROXY v2 header with the client's address (a string:
+					// GOST 3.3.3 ignores a JSON number here)
+					h["metadata"] = obj{"proxyProtocol": "2"}
+				}
 				svcs = append(svcs, obj{"name": name, "addr": listen,
-					"handler": obj{"type": f.Proto, "chain": "tunnel"}, "listener": obj{"type": f.Proto},
+					"handler": h, "listener": obj{"type": f.Proto},
 					"forwarder": obj{"nodes": []any{obj{"name": "target", "addr": target(f)}}}})
 			}
 			add("probe", hostPort("127.0.0.1", s.ProbePort), probeForward(s, l4))
@@ -361,18 +397,37 @@ func renderXray(s Side, o Options, dir string) (Proc, error) {
 			ips = append(ips, h)
 		}
 		sort.Strings(ips)
-		c = obj{"log": obj{"loglevel": "warning"},
-			"outbounds": []any{
-				obj{"tag": "tunnel", "protocol": "vless", "settings": obj{"address": s.Peer, "port": s.ControlPort,
-					"id": o.Token, "encryption": "none", "reverse": obj{"tag": "reverse-in"}}, "streamSettings": stream},
-				obj{"tag": "direct", "protocol": "freedom", "settings": obj{"finalRules": []any{
-					obj{"action": "allow", "ip": ips},
-					obj{"action": "block"},
-				}}},
-			},
-			"routing": obj{"rules": []any{
-				obj{"type": "field", "inboundTag": []string{"reverse-in"}, "outboundTag": "direct"},
-			}}}
+		final := func() []any { return []any{obj{"action": "allow", "ip": ips}, obj{"action": "block"}} }
+		outs := []any{
+			obj{"tag": "tunnel", "protocol": "vless", "settings": obj{"address": s.Peer, "port": s.ControlPort,
+				"id": o.Token, "encryption": "none", "reverse": obj{"tag": "reverse-in"}}, "streamSettings": stream},
+			obj{"tag": "direct", "protocol": "freedom", "settings": obj{"finalRules": final()}},
+		}
+		var rules []any
+		// Real-IP forwards leave through a freedom that puts the client's
+		// address (carried across by the portal) in a PROXY v2 header.
+		seen := map[string]bool{}
+		for _, f := range s.Forwards {
+			if !f.RealIP || f.Proto != "tcp" {
+				continue
+			}
+			h := strings.Trim(f.Target, "[]")
+			if h == "" {
+				h = "127.0.0.1"
+			}
+			k := hostPort(h, f.TargetPort)
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			rules = append(rules, obj{"type": "field", "inboundTag": []string{"reverse-in"}, "network": "tcp",
+				"ip": []string{h}, "port": strconv.Itoa(f.TargetPort), "outboundTag": "direct-pp"})
+		}
+		if len(rules) > 0 {
+			outs = append(outs, obj{"tag": "direct-pp", "protocol": "freedom", "settings": obj{"proxyProtocol": 2, "finalRules": final()}})
+		}
+		rules = append(rules, obj{"type": "field", "inboundTag": []string{"reverse-in"}, "outboundTag": "direct"})
+		c = obj{"log": obj{"loglevel": "warning"}, "outbounds": outs, "routing": obj{"rules": rules}}
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
 	files["xray.json"] = b

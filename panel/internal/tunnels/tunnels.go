@@ -50,6 +50,9 @@ type View struct {
 	// Holds are the ports the tunnel listens on, per server (for the
 	// forms' live port checks).
 	Holds []Hold `json:"holds"`
+	// RealIP says whether the tunnel can pass the clients' real IP to
+	// the inbounds served through it.
+	RealIP RealIPInfo `json:"real_ip"`
 }
 
 // Hold is a port a tunnel listens on.
@@ -65,6 +68,11 @@ type InboundRef struct {
 	Remark     string `json:"remark"`
 	Port       int    `json:"port"`
 	TunnelPort int    `json:"tunnel_port"`
+	// RealIP: the inbound sees its clients' real IP through the tunnel
+	// (PROXY protocol), so IP limits and the IP log work for it; else
+	// RealIPWhy says why not (see realip.go).
+	RealIP    bool   `json:"real_ip"`
+	RealIPWhy string `json:"real_ip_why,omitempty"`
 }
 
 // Live is a tunnel's state from both ends.
@@ -194,19 +202,20 @@ func L4(v *inbounds.View) []string {
 }
 
 // autoForwards are the forwards of the inbounds served through tunnel id.
-func (s *Service) autoForwards(id int64) ([]tunnel.Forward, []InboundRef) {
+func (s *Service) autoForwards(t *db.Tunnel) ([]tunnel.Forward, []InboundRef) {
 	var rows []db.Inbound
-	s.DB.Where("tunnel_id = ?", id).Order("id").Find(&rows)
+	s.DB.Where("tunnel_id = ?", t.ID).Order("id").Find(&rows)
 	var fs []tunnel.Forward
 	refs := []InboundRef{}
 	for i := range rows {
 		v := inbounds.FromModel(&rows[i])
-		refs = append(refs, InboundRef{ID: v.ID, Remark: v.Remark, Port: v.Port, TunnelPort: rows[i].TunnelPort})
+		ok, why := s.inboundRealIP(t, &v)
+		refs = append(refs, InboundRef{ID: v.ID, Remark: v.Remark, Port: v.Port, TunnelPort: rows[i].TunnelPort, RealIP: ok, RealIPWhy: why})
 		if !v.Enabled {
 			continue
 		}
 		for _, l4 := range L4(&v) {
-			fs = append(fs, tunnel.Forward{Listen: rows[i].TunnelPort, Target: "127.0.0.1", TargetPort: v.Port, Proto: l4, InboundID: v.ID})
+			fs = append(fs, tunnel.Forward{Listen: rows[i].TunnelPort, Target: "127.0.0.1", TargetPort: v.Port, Proto: l4, InboundID: v.ID, RealIP: ok && l4 == "tcp"})
 		}
 	}
 	return fs, refs
@@ -217,9 +226,10 @@ func (s *Service) view(t *db.Tunnel) View {
 		EntryName: s.serverName(t.EntryNodeID), ExitName: s.serverName(t.ExitNodeID),
 		EntryAddress: t.EntryAddress, ExitAddress: t.ExitAddress, ControlPort: t.ControlPort, ProbePort: t.ProbePort,
 		Options: loadOptions(t).Public(), Forwards: loadForwards(t), Enabled: t.Enabled, CreatedAt: t.CreatedAt}
-	auto, refs := s.autoForwards(t.ID)
+	auto, refs := s.autoForwards(t)
 	v.Forwards = append(v.Forwards, auto...)
 	v.Inbounds = refs
+	v.RealIP = s.realIPInfo(t)
 	v.Status = s.live(t)
 	v.Holds = []Hold{}
 	for _, srv := range []int64{t.EntryNodeID, t.ExitNodeID} {
@@ -469,6 +479,7 @@ func (s *Service) apply(t *db.Tunnel, in Input, creating bool) (tunnel.Options, 
 			if f.Proto == "" {
 				f.Proto = "tcp"
 			}
+			f.RealIP = false // only the panel's inbound forwards carry it
 			fs = append(fs, f)
 		}
 		if fs == nil {
@@ -600,7 +611,7 @@ func (s *Service) finish(t *db.Tunnel, o *tunnel.Options) error {
 	for _, f := range loadForwards(t) {
 		fwd[f.Listen] = true
 	}
-	auto, _ := s.autoForwards(t.ID)
+	auto, _ := s.autoForwards(t)
 	for _, f := range auto {
 		fwd[f.Listen] = true
 	}
@@ -780,7 +791,7 @@ func (s *Service) Sides(srv int64) ([]tunnel.Side, error) {
 			}
 		}
 		fs := loadForwards(t)
-		auto, _ := s.autoForwards(t.ID)
+		auto, _ := s.autoForwards(t)
 		side := tunnel.Side{ID: t.ID, Name: t.Name, Protocol: t.Protocol, ControlPort: t.ControlPort, ProbePort: t.ProbePort,
 			Forwards: append(fs, auto...), Options: loadOptions(t)}
 		if srv == t.EntryNodeID {
@@ -815,7 +826,7 @@ func (s *Service) Ports(srv int64) []Port {
 			role = tunnel.RoleEntry
 		}
 		o := loadOptions(t)
-		auto, _ := s.autoForwards(t.ID)
+		auto, _ := s.autoForwards(t)
 		byPort := map[int]int64{}
 		for _, f := range auto {
 			byPort[f.Listen] = f.InboundID

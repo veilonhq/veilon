@@ -49,6 +49,14 @@ type Forward struct {
 	// InboundID is set on forwards the panel adds for an inbound served
 	// through the tunnel (read-only for admins).
 	InboundID int64 `json:"inbound_id,omitempty"`
+	// RealIP: the client's address is passed to the target as a PROXY
+	// protocol v2 header (tcp forwards of inbounds that accept it; set by
+	// the panel, see proxyproto.go).
+	RealIP bool `json:"real_ip,omitempty"`
+
+	// innerPort is where the tool takes this forward on 127.0.0.1 when a
+	// shim holds Listen (set while rendering).
+	innerPort int
 }
 
 // Options are a tunnel's protocol settings, secrets included. Only the

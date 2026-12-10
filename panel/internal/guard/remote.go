@@ -143,7 +143,7 @@ func sortSeen(out []SeenIP) {
 func (g *Guard) ObserveRemote(ips []SeenIP, skew time.Duration) {
 	now := g.now()
 	for _, s := range ips {
-		if s.UserID <= 0 || s.IP == "" {
+		if s.UserID <= 0 || s.IP == "" || g.Protected(s.IP) {
 			continue
 		}
 		first, last := s.First.Add(skew), s.Last.Add(skew)
@@ -199,6 +199,7 @@ func (f *NodeFirewall) clock() time.Time {
 // active bans, on the next Apply).
 func (f *NodeFirewall) SetPorts(ports []int) {
 	sort.Ints(ports)
+	ports = dedupInts(ports)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !sameInts(ports, f.ports) {
@@ -226,7 +227,7 @@ func (f *NodeFirewall) Apply(bans []Ban) error {
 	}
 	var fresh []item
 	for _, b := range bans {
-		if b.TTL <= 0 || b.TTL > int64(BanTTL.Seconds())+60 {
+		if b.TTL <= 0 || b.TTL > int64(BanTTL.Seconds())+60 || alwaysProtected(b.IP) {
 			continue
 		}
 		ttl := time.Duration(b.TTL) * time.Second

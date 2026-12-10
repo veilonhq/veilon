@@ -298,6 +298,20 @@ func (r *Runner) runSide(ctx context.Context, l *live) {
 			}
 		}()
 	}
+	var shims sync.WaitGroup
+	defer shims.Wait()
+	for _, sh := range plan.Shims {
+		shims.Add(1)
+		go func(sh Shim) {
+			defer shims.Done()
+			runShim(ctx, sh, func(msg string) {
+				if msg != "" {
+					r.set(l, func(st *Status) { st.Error = msg })
+					r.addLog(l, "[veilon] "+msg)
+				}
+			})
+		}(sh)
+	}
 	if plan.Proc.Tool == "" {
 		<-ctx.Done()
 		return

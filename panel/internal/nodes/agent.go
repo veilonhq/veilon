@@ -106,6 +106,9 @@ type Agent struct {
 	tunnelsHash string
 	xrayPorts   []int
 	enginePorts []int
+	// tunnelPorts are the entry ports of real-IP forwards this node runs
+	// (the IP limit drops banned clients there).
+	tunnelPorts []int
 	pending     StatsReply
 	unacked     *StatsReply
 	boot        string
@@ -258,7 +261,7 @@ func (a *Agent) applyPorts() {
 		return
 	}
 	a.mu.Lock()
-	ports := append(append([]int{}, a.xrayPorts...), a.enginePorts...)
+	ports := append(append(append([]int{}, a.xrayPorts...), a.enginePorts...), a.tunnelPorts...)
 	a.mu.Unlock()
 	a.Firewall.SetPorts(ports)
 }
@@ -539,7 +542,7 @@ func (a *Agent) info() Info {
 		}
 	}
 	if a.Tunnels != nil {
-		in.Caps = append(in.Caps, CapTunnel)
+		in.Caps = append(in.Caps, CapTunnel, CapTunnelRealIP)
 		a.mu.Lock()
 		in.TunnelsHash = a.tunnelsHash
 		a.mu.Unlock()
@@ -770,7 +773,9 @@ func (a *Agent) restoreTunnels() {
 	}
 	a.mu.Lock()
 	a.tunnelsHash = tunnel.Hash(b)
+	a.tunnelPorts = tunnel.RealIPEntryPorts(sides)
 	a.mu.Unlock()
+	a.applyPorts()
 }
 
 // putTunnels replaces the tunnel ends this node runs.
@@ -807,7 +812,9 @@ func (a *Agent) putTunnels(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	a.tunnelsHash = p.Hash
+	a.tunnelPorts = tunnel.RealIPEntryPorts(sides)
 	a.mu.Unlock()
+	a.applyPorts()
 	slog.Info("node tunnels applied", "hash", p.Hash[:12], "tunnels", len(sides))
 	writeJ(w, 200, a.info())
 }

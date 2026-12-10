@@ -57,6 +57,12 @@ type Info struct {
 // update" for tunnels with such a node as an end.
 const CapTunnel = "tunnel"
 
+// CapTunnelRealIP: the agent passes the clients' real IP through its
+// tunnel ends (Forward.RealIP: PROXY protocol header, real-IP relays,
+// Backhaul proxy_protocol) and guards their entry ports. The panel turns
+// real IP on for a tunnel only when both ends have it.
+const CapTunnelRealIP = "tunnel_real_ip"
+
 // CapUpdate: the agent updates itself on request (POST /v1/update).
 const CapUpdate = "update"
 

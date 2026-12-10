@@ -64,7 +64,16 @@ type Input struct {
 	// username to that name: on HTTP, Mixed and SOCKS inbounds Xray knows
 	// the user by it, so routing rules that name the user list both.
 	ProxyAliases map[string]string
+	// RealIP are the inbounds served through a tunnel that passes the
+	// clients' real IP: they accept the PROXY protocol header and listen on
+	// 127.0.0.1 only (the tunnel reaches them there; a header from anyone
+	// else could be forged).
+	RealIP map[int64]bool
 }
+
+// TunnelRealIP returns the inbounds that get their clients' real IP
+// through a tunnel (set by the panel; nil = none).
+var TunnelRealIP func() map[int64]bool
 
 // AdsGeosite is the geosite category blocked by ad blocking.
 const AdsGeosite = "geosite:category-ads-all"
@@ -183,6 +192,9 @@ func LoadInput(gdb *gorm.DB, dataDir string, apiPort int) (*Input, error) {
 		return nil, err
 	}
 	in := &Input{Users: map[int64][]db.User{}, APIPort: apiPort, DataDir: dataDir, AssetDir: filepath.Join(dataDir, "xray"), TunOK: TunAvailable()}
+	if TunnelRealIP != nil {
+		in.RealIP = TunnelRealIP()
+	}
 	for i := range rows {
 		in.Inbounds = append(in.Inbounds, inbounds.FromModel(&rows[i]))
 	}
@@ -336,6 +348,9 @@ func Build(in *Input) ([]byte, error) {
 			in.Skipped = append(in.Skipped, fmt.Sprintf("%s: %v", ib.Remark, err))
 			continue
 		}
+		if in.RealIP[ib.ID] {
+			acceptRealIP(x)
+		}
 		ibs = append(ibs, x)
 	}
 	if b := bridgeInbound(in); b != nil {
@@ -371,6 +386,24 @@ func Build(in *Input) ([]byte, error) {
 	}
 	renderTemplate(cfg, t, rules, in.Usernames, in.ProxyAliases)
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// acceptRealIP makes an inbound served through a real-IP tunnel read the
+// PROXY protocol header (the client's address) and listen on loopback
+// only, where the tunnel delivers it.
+func acceptRealIP(x obj) {
+	x["listen"] = "127.0.0.1"
+	ss, _ := x["streamSettings"].(obj)
+	if ss == nil {
+		ss = obj{}
+		x["streamSettings"] = ss
+	}
+	so, _ := ss["sockopt"].(obj)
+	if so == nil {
+		so = obj{}
+		ss["sockopt"] = so
+	}
+	so["acceptProxyProtocol"] = true
 }
 
 func fileExists(p string) bool {
