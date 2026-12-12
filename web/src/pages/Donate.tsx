@@ -47,26 +47,28 @@ export default function DonatePage() {
   return (
     <div className={s.page}>
       <PageHeader title={t('donate.title')} />
-      <section className={`glass ${s.hero}`}>
-        <span className={s.heart} aria-hidden="true">
-          <Heart size={22} />
-        </span>
-        <div>
-          <p className={s.lead}>{t('donate.lead')}</p>
-          <p className={s.thanks}>{t('donate.thanks')}</p>
+      <div className={s.body}>
+        <section className={`glass ${s.hero}`}>
+          <span className={s.heart} aria-hidden="true">
+            <Heart size={22} />
+          </span>
+          <div>
+            <p className={s.lead}>{t('donate.lead')}</p>
+            <p className={s.thanks}>{t('donate.thanks')}</p>
+          </div>
+        </section>
+        <div className={s.warn} role="note">
+          <AlertTriangle size={18} />
+          <div>
+            <strong>{t('donate.warnTitle')}</strong>
+            <span>{t('donate.warn')}</span>
+          </div>
         </div>
-      </section>
-      <div className={s.warn} role="note">
-        <AlertTriangle size={18} />
-        <div>
-          <strong>{t('donate.warnTitle')}</strong>
-          <span>{t('donate.warn')}</span>
+        <div className={s.list}>
+          {DONATE_WALLETS.map((w) => (
+            <WalletCard key={w.address} w={w} />
+          ))}
         </div>
-      </div>
-      <div className={s.list}>
-        {DONATE_WALLETS.map((w) => (
-          <WalletCard key={w.address} w={w} />
-        ))}
       </div>
     </div>
   );

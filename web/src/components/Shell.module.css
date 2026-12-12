@@ -21,7 +21,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  max-width: 1400px;
+  max-width: var(--shell-max);
   margin: 0 auto;
   padding: max(14px, env(safe-area-inset-top)) var(--page-pad) 6px;
 }
@@ -198,7 +198,7 @@
   }
 }
 .main {
-  max-width: 1400px;
+  max-width: var(--shell-max);
   margin: 0 auto;
   padding: 18px var(--page-pad) calc(var(--dock-h) + 64px + env(safe-area-inset-bottom));
   outline: none;

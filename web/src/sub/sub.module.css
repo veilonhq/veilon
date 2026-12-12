@@ -338,6 +338,13 @@
   flex-direction: column;
   gap: 8px;
 }
+/* wide screens: two configs per row instead of long rows with an empty middle */
+@media (min-width: 900px) {
+  .links {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  }
+}
 .link {
   display: flex;
   align-items: center;

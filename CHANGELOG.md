@@ -9,6 +9,7 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 - **مصرف کل کاربران دیگر کم نمی شود**: عدد «مصرف کل کاربران» (داشبورد، ربات تلگرام و `GET /system/stats`) حالا مصرف همه دوره است: مصرف کاربران فعلی به اضافه مصرف کاربرانی که حذف شده اند و مصرفی که صفر شده است (صفر کردن دستی، گروهی یا دوره ای). قبلا با حذف یا صفر کردن یک کاربر این عدد پایین می آمد. مصرف حذف شده جدا برای هر ادمین مالک نگه داشته می شود. مصرفی که پیش از این نسخه حذف شده قابل بازگشت نیست.
 - **حذف نود با یک بار زدن**: حذف نود دیگر منتظر جواب نود نمی ماند (قبلا تا چند ثانیه بدون هیچ نشانه ای طول می کشید و به نظر می رسید کار نکرده، پس دوباره زده می شد). نود بلافاصله حذف می شود و ایجنت آن در پس زمینه خاموش می شود؛ دکمه حذف تا پایان کار «در حال حذف…» نشان می دهد. همگام سازی ای که هم زمان با حذف در جریان بود دیگر نمی تواند تنظیمات را دوباره به نود بفرستد. زدن دوباره حذف (وب یا ربات) برای نودی که حذف شده خطا نمی دهد.
 - صفر شدن دوره ای مصرف، ترافیکی را که هم زمان شمرده شده بود دیگر گم نمی کند.
+- **چیدمان بهتر در صفحه های بزرگ**: روی مانیتور های پهن (از 1600 پیکسل) محتوا عرض بیشتری می گیرد و حاشیه های خالی دو طرف کمتر شده است. کارت های نود ها، مدیران و گروه ها کل ردیف را پر می کنند؛ صفحه بروزرسانی پنل، حمایت و تب «پایه» پیکربندی Xray روی صفحه پهن دو ستونی شده اند؛ گیج های داشبورد وسط کارت می نشینند؛ کانفیگ های صفحه اشتراک دو تا در هر ردیف. چیدمان موبایل تغییری نکرده است.
 - مهاجرت پایگاه داده: schema 18 (جدول traffic_retired)، فقط افزودنی
 
 ### English
@@ -16,6 +17,7 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 - **Total user traffic no longer drops**: "Total user traffic" (dashboard, Telegram bot and `GET /system/stats`) is now the lifetime total: current users' usage plus the usage of deleted users and usage that was reset (manual, bulk or periodic reset). Before, deleting or resetting a user lowered it. Retired usage is kept per owning admin. Usage removed before this version cannot be recovered.
 - **Node delete works on the first press**: deleting a node no longer waits for the node (it could take several seconds with no sign of progress, so it looked like it had failed and was pressed again). The node is removed at once and its agent is stopped in the background; the Delete button shows "Deleting…" until done. A sync running during the delete can no longer push the config back to the node. Pressing delete again (web or bot) for a node already deleted is not an error.
 - A periodic usage reset no longer loses traffic counted at the same moment.
+- **Better use of wide screens**: on wide monitors (1600 px and up) content gets more width with less empty margin on both sides. Node, admin and group cards fill the row; the Panel update page, Support page and the Xray config Basic tab use two columns on wide screens; dashboard gauges sit centred in their card; the subscription page lists two configs per row. The mobile layout is unchanged.
 - Database migration: schema 18 (traffic_retired table), additive only
 
 ## v0.3.18 (2026-12-10)

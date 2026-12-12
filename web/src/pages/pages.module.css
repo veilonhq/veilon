@@ -563,8 +563,12 @@
 /* ---------- admins ---------- */
 .adminGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* auto-fit: the cards share the row instead of leaving empty columns beside them */
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 12px;
+}
+.adminGrid > :only-child {
+  max-width: 560px;
 }
 .adminCard {
   display: flex;
@@ -1111,8 +1115,12 @@ html[lang='fa'] .termSearch input:placeholder-shown {
 /* ---------- groups ---------- */
 .groupGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  /* auto-fit: a few groups share the row instead of leaving empty columns beside them */
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 12px;
+}
+.groupGrid > :only-child {
+  max-width: 560px;
 }
 .groupCard {
   display: flex;
@@ -1252,7 +1260,7 @@ html[lang='fa'] .termSearch input:placeholder-shown {
   opacity: 0.8;
 }
 .updatePage {
-  max-width: 860px;
+  min-width: 0;
 }
 
 /* ---------- Telegram bot ---------- */

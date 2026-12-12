@@ -170,7 +170,7 @@ function BasicTab({ t: tpl, set }: { t: XrayTemplate; set: SetT }) {
       return { ...d, outbounds: [{ ...it, _disabled: undefined }, ...outs].map((o) => JSON.parse(JSON.stringify(o))) };
     });
   return (
-    <>
+    <div className={x.duo}>
       <Section title={t('xc.basic.routing')}>
         <div className={s.form}>
           <div className={s.row2}>
@@ -217,7 +217,7 @@ function BasicTab({ t: tpl, set }: { t: XrayTemplate; set: SetT }) {
           </div>
         </div>
       </Section>
-    </>
+    </div>
   );
 }
 
