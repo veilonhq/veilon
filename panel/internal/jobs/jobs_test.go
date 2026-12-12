@@ -62,6 +62,10 @@ func TestProcessUsers(t *testing.T) {
 			}
 		}
 	}
+	// The periodic reset moved the usage to the lifetime total.
+	if u, d, err := usage.Totals(gdb); err != nil || u != 150 || d != 100 {
+		t.Fatalf("lifetime total after reset %d/%d %v", u, d, err)
+	}
 	// Second run is a no-op.
 	changed, err = ProcessUsers(gdb, now)
 	if err != nil || changed {

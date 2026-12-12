@@ -334,6 +334,16 @@ var migrations = []migration{
 			PRIMARY KEY (tunnel_id, listen, proto, t))`,
 		`CREATE INDEX idx_tunnel_traffic_t ON tunnel_traffic(t)`,
 	}},
+	// Lifetime user traffic: usage taken off the user counters (a deleted
+	// user, a manual or periodic usage reset) is added here per owning
+	// admin (0 = sudo-owned), so the all-time total never drops. Additive;
+	// usage removed before this version cannot be recovered and starts at 0.
+	{18, "retired user traffic", []string{
+		`CREATE TABLE traffic_retired (
+			admin_id BIGINT NOT NULL PRIMARY KEY,
+			up BIGINT NOT NULL DEFAULT 0,
+			down BIGINT NOT NULL DEFAULT 0)`,
+	}},
 }
 
 type schemaMigration struct {

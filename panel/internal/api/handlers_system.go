@@ -36,8 +36,9 @@ func (s *Server) systemStats(w http.ResponseWriter, r *http.Request, a *db.Admin
 	if ids := presence.Default.OnlineIDs(time.Now().UTC()); len(ids) > 0 {
 		s.DB.Model(&db.User{}).Where("id IN ?", ids).Count(&online)
 	}
-	// The total is the sum of every user's counters: the same source and
-	// units (counted bytes) as the users list.
+	// The lifetime total: every user's counters (the same source and units,
+	// counted bytes, as the users list) plus the usage of deleted users and
+	// of usage resets, so deleting or resetting a user never lowers it.
 	up, down, err := usage.Totals(s.DB)
 	if err != nil {
 		writeServiceErr(w, err)

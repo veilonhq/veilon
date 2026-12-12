@@ -166,10 +166,15 @@ func RateAll(window time.Duration) (upBps, downBps float64) {
 	return
 }
 
-// Totals returns the sum of all users' counted upload and download, the same
-// counters the users list shows.
+// Totals returns the lifetime counted upload and download of all users: the
+// sum of the current users' counters (the same counters the users list
+// shows) plus the usage retired from them by deleting users or resetting
+// their usage, so deleting or resetting a user never lowers it.
 func Totals(gdb *gorm.DB) (up, down int64, err error) {
 	var r struct{ Up, Down int64 }
-	err = gdb.Model(&db.User{}).Select("COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down").Scan(&r).Error
-	return r.Up, r.Down, err
+	if err = gdb.Model(&db.User{}).Select("COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down").Scan(&r).Error; err != nil {
+		return 0, 0, err
+	}
+	ru, rd, err := db.RetiredTotals(gdb, nil)
+	return r.Up + ru, r.Down + rd, err
 }

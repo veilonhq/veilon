@@ -155,7 +155,9 @@ func ProcessUsers(gdb *gorm.DB, now time.Time) (bool, error) {
 			u := &rows[i]
 			before := users.Served(u)
 			dirty, reset, dreset := false, false, false
+			var oldUp, oldDown int64
 			if users.ResetDue(u, now, loc) {
+				oldUp, oldDown = u.Up, u.Down
 				u.Up, u.Down = 0, 0
 				t := now
 				u.LastResetAt = &t
@@ -186,9 +188,16 @@ func ProcessUsers(gdb *gorm.DB, now time.Time) (bool, error) {
 				"suspend_reason": u.SuspendReason, "updated_at": now,
 			}
 			if reset {
-				// Only overwrite counters on reset so concurrent traffic
-				// increments from the stats collector are not lost.
-				fields["up"], fields["down"], fields["last_reset_at"] = int64(0), int64(0), u.LastResetAt
+				// Take off exactly the usage read above and move it to the
+				// lifetime total; traffic the stats collector added since
+				// then stays on the user (the new period) instead of being
+				// lost, so the total never drops or loses bytes.
+				if err := db.RetireTraffic(tx, u.AdminID, oldUp, oldDown); err != nil {
+					return err
+				}
+				fields["up"] = gorm.Expr("CASE WHEN up > ? THEN up - ? ELSE 0 END", oldUp, oldUp)
+				fields["down"] = gorm.Expr("CASE WHEN down > ? THEN down - ? ELSE 0 END", oldDown, oldDown)
+				fields["last_reset_at"] = u.LastResetAt
 			}
 			if dreset {
 				fields["daily_used"], fields["daily_reset_at"] = int64(0), u.DailyResetAt

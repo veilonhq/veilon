@@ -612,6 +612,22 @@ func (s *Service) Update(id int64, in *Input, host string) (*View, error) {
 func (s *Service) Delete(ids ...int64) (int64, error) {
 	var n int64
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
+		// Keep the deleted users' usage in the lifetime total (and in
+		// their owner's), counted from the rows as they are deleted.
+		var gone []struct {
+			AdminID  *int64
+			Up, Down int64
+		}
+		if err := tx.Model(&db.User{}).Where("id IN ?", ids).
+			Select("admin_id, COALESCE(SUM(up), 0) AS up, COALESCE(SUM(down), 0) AS down").
+			Group("admin_id").Scan(&gone).Error; err != nil {
+			return err
+		}
+		for _, g := range gone {
+			if err := db.RetireTraffic(tx, g.AdminID, g.Up, g.Down); err != nil {
+				return err
+			}
+		}
 		res := tx.Where("id IN ?", ids).Delete(&db.User{})
 		if res.Error != nil {
 			return res.Error
@@ -634,7 +650,8 @@ func (s *Service) Delete(ids ...int64) (int64, error) {
 	return n, err
 }
 
-// ResetTraffic zeroes usage and re-evaluates status.
+// ResetTraffic zeroes usage and re-evaluates status. The usage taken off
+// the counters stays in the lifetime total (it was consumed).
 func (s *Service) ResetTraffic(ids ...int64) error {
 	now := s.now()
 	loc := s.loc()
@@ -645,6 +662,9 @@ func (s *Service) ResetTraffic(ids ...int64) error {
 		}
 		for i := range rows {
 			u := &rows[i]
+			if err := db.RetireTraffic(tx, u.AdminID, u.Up, u.Down); err != nil {
+				return err
+			}
 			u.Up, u.Down, u.DailyUsed = 0, 0, 0
 			u.LastResetAt, u.DailyResetAt = &now, &now
 			Evaluate(u, now)
