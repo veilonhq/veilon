@@ -502,3 +502,9 @@ func jday(t time.Time, loc *time.Location) string {
 	y, m, d := toJalali(t.Year(), int(t.Month()), t.Day())
 	return both(faDigits(fmt.Sprintf("%04d/%02d/%02d", y, m, d)), t.Format("2006-01-02"))
 }
+
+// isNotFound reports an API answer of 404 not_found.
+func isNotFound(err error) bool {
+	var ae *apiErr
+	return errors.As(err, &ae) && ae.Status == 404 && ae.Code == "not_found"
+}

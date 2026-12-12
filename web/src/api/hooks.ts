@@ -4,6 +4,7 @@ import { api } from './client';
 import { useSession } from '@/store/session';
 import { useUi } from '@/store/ui';
 import { can } from '@/lib/perms';
+import { alreadyDeleted, settleNodeDeleted } from '@/lib/nodeDelete';
 import type {
   AcmeRequest,
   Admin,
@@ -748,10 +749,20 @@ export function useSaveNode() {
 export function useDeleteNode() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => api(`/nodes/${id}`, { method: 'DELETE' }),
-    onSuccess: (_r, id) => {
-      qc.setQueryData<VNode[]>(qk.nodes, (old) => old?.filter((x) => x.id !== id));
+    // An earlier press that already went through answers 404: the node is
+    // gone either way, so that counts as deleted.
+    mutationFn: (id: number) =>
+      api(`/nodes/${id}`, { method: 'DELETE' }).catch((e) => {
+        if (alreadyDeleted(e)) return null;
+        throw e;
+      }),
+    onSuccess: async (_r, id) => {
+      // waits so the mutation stays pending until the list no longer has it
+      await settleNodeDeleted(qc, qk.nodes, id);
+      // its inbounds may have moved back to the main server
+      qc.invalidateQueries({ queryKey: qk.inbounds });
       qc.invalidateQueries({ queryKey: ['users', 'links'] });
+      qc.invalidateQueries({ queryKey: ['traffic'] });
     },
   });
 }

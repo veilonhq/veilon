@@ -20,6 +20,7 @@ const fa = {
 
   'common.save': 'ذخیره',
   'common.saving': 'در حال ذخیره…',
+  'common.deleting': 'در حال حذف…',
   'common.cancel': 'انصراف',
   'common.close': 'بستن',
   'common.delete': 'حذف',

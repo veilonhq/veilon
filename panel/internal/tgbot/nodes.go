@@ -99,7 +99,9 @@ func init() {
 	on("ndy", func(r *req, a []string) {
 		id := argInt(a, 0)
 		r.progress(T("در حال حذف نود"))
-		if err := r.call("DELETE", fmt.Sprintf("/nodes/%d", id), nil, nil); err != nil {
+		// 404: an earlier press (the confirm button pressed twice while
+		// the node's agent was being reset) already deleted it.
+		if err := r.call("DELETE", fmt.Sprintf("/nodes/%d", id), nil, nil); err != nil && !isNotFound(err) {
 			r.fail(err, cbd("nv", id))
 			return
 		}

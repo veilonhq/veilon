@@ -21,6 +21,7 @@ const en: Record<MessageKey, string> = {
 
   'common.save': 'Save',
   'common.saving': 'Saving…',
+  'common.deleting': 'Deleting…',
   'common.cancel': 'Cancel',
   'common.close': 'Close',
   'common.delete': 'Delete',

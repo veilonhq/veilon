@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
 
 	"github.com/veilonhq/veilon/panel/internal/db"
+	"github.com/veilonhq/veilon/panel/internal/util"
 	"github.com/veilonhq/veilon/panel/internal/xray"
 )
 
@@ -44,6 +47,8 @@ type Service struct {
 	// InUse rejects deleting a node that something still needs (an end
 	// of a tunnel; nil = not checked).
 	InUse func(nodeID int64) error
+
+	resets sync.WaitGroup
 }
 
 // View is a node as the API shows it.
@@ -386,8 +391,11 @@ func (s *Service) Enroll(id int64) (*Install, error) {
 	return install(e), nil
 }
 
-// Delete removes a node. The node is first told (best effort, a few
-// seconds at most) to stop serving, so its users lose access with it.
+// Delete removes a node. The answer does not wait for the node: its agent
+// is told to stop serving (best effort, resetTimeout at most) in the
+// background right after the node is removed, so its users lose access with
+// it. Waiting for that used to hold the delete for several seconds with no
+// sign of progress, and the admin pressed Delete again.
 func (s *Service) Delete(id int64) error {
 	var n db.Node
 	if err := s.DB.First(&n, id).Error; err != nil {
@@ -405,9 +413,10 @@ func (s *Service) Delete(id int64) error {
 	if err := s.checkOrphans(id, had); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-	_ = s.Manager.Reset(ctx, &n)
-	cancel()
+	// From here no sync pushes the node anything (one already running
+	// used to push its config back after the reset, and the deleted node
+	// kept serving), so the reset below is the last thing it is told.
+	s.Manager.BeginDelete(id)
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		var ids []int64
 		tx.Model(&db.NodeInbound{}).Where("node_id = ?", id).Pluck("inbound_id", &ids)
@@ -430,14 +439,36 @@ func (s *Service) Delete(id int64) error {
 		}
 		return tx.Delete(&db.Node{}, id).Error
 	})
-	if err == nil {
-		s.Manager.Forget(id)
-		// Its users are no longer seen there.
-		s.Manager.Presence.Forget(Source(id))
-		s.Manager.Presence.Forget(EngineSource(id))
+	if err != nil {
+		s.Manager.EndDelete(id)
+		s.Manager.Kick() // it stays: keep its config current
+		return err
 	}
-	return err
+	s.Manager.Forget(id)
+	// Its users are no longer seen there.
+	s.Manager.Presence.Forget(Source(id))
+	s.Manager.Presence.Forget(EngineSource(id))
+	s.resets.Add(1)
+	go func() {
+		defer s.resets.Done()
+		util.Safe("node reset "+n.Name, func() {
+			ctx, cancel := context.WithTimeout(context.Background(), resetTimeout)
+			defer cancel()
+			if err := s.Manager.Reset(ctx, &n); err != nil {
+				slog.Info("deleted node not reset (unreachable?)", "node", n.Name, "err", err)
+			}
+		})
+		s.Manager.Forget(id) // drops the connection the reset opened
+	}()
+	return nil
 }
+
+// resetTimeout bounds telling a deleted node to stop serving.
+const resetTimeout = 15 * time.Second
+
+// WaitResets waits for the background resets of deleted nodes (tests, and
+// a clean shutdown).
+func (s *Service) WaitResets() { s.resets.Wait() }
 
 func install(e *Enrollment) *Install {
 	tok := e.Token()

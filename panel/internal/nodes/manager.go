@@ -162,6 +162,10 @@ type Manager struct {
 	mu       sync.Mutex
 	states   map[int64]*State
 	inflight map[int64]bool
+	// deleting holds nodes being deleted (kept after the delete: ids are
+	// never reused). Their syncs push nothing and store no state, so a sync
+	// that was already running cannot undo the reset of the node's agent.
+	deleting map[int64]bool
 	clients  map[int64]*nodeClient
 	rejected map[int64]rejection
 	// engRejected: the last engines spec a node refused.
@@ -218,6 +222,7 @@ func (m *Manager) init() {
 		}
 		m.states = map[int64]*State{}
 		m.inflight = map[int64]bool{}
+		m.deleting = map[int64]bool{}
 		m.clients = map[int64]*nodeClient{}
 		m.rejected = map[int64]rejection{}
 		m.engRejected = map[int64]rejection{}
@@ -278,7 +283,7 @@ func (m *Manager) Round(ctx context.Context) {
 		n := ns[i]
 		alive[n.ID] = true
 		m.mu.Lock()
-		busy := m.inflight[n.ID]
+		busy := m.inflight[n.ID] || m.deleting[n.ID]
 		if !busy {
 			m.inflight[n.ID] = true
 		}
@@ -350,6 +355,10 @@ func (m *Manager) setState(id int64, st *State) {
 	now := time.Now().UTC()
 	st.CheckedAt = &now
 	m.mu.Lock()
+	if m.deleting[id] {
+		m.mu.Unlock()
+		return
+	}
 	m.states[id] = st
 	m.mu.Unlock()
 }
@@ -390,7 +399,7 @@ func baseURL(n *db.Node) string {
 // SyncNode runs one round for one node: health, config, traffic.
 func (m *Manager) SyncNode(parent context.Context, n *db.Node) {
 	m.init()
-	ctx, cancel := context.WithTimeout(parent, m.Timeout)
+	ctx, cancel := context.WithTimeout(context.WithValue(parent, syncKey{}, n.ID), m.Timeout)
 	defer cancel()
 	hc, err := m.client(n)
 	if err != nil {
@@ -473,7 +482,11 @@ func (m *Manager) SyncNode(parent context.Context, n *db.Node) {
 		if !st.Synced && retry {
 			var after Info
 			err := m.call(ctx, hc, http.MethodPut, baseURL(n)+"/v1/config", ConfigPush{Hash: hash, Config: cfg}, &after)
-			if err != nil {
+			if errors.Is(err, errDeleting) {
+				// being deleted: nothing pushed, nothing to remember (its
+				// usage is still collected below)
+				pushErr = err.Error()
+			} else if err != nil {
 				pushErr = err.Error()
 				m.mu.Lock()
 				m.rejected[n.ID] = rejection{hash: hash, at: time.Now()}
@@ -746,7 +759,43 @@ func (m *Manager) PollOnline(ctx context.Context, n *db.Node) {
 }
 
 // call does one JSON request; any non-2xx answer becomes an error.
+// syncKey marks a context as one node's sync (value: the node id).
+type syncKey struct{}
+
+// errDeleting stops a sync's change to a node that is being deleted.
+var errDeleting = errors.New("node is being deleted")
+
+// BeginDelete marks a node as being deleted: from now on its syncs (also
+// one already running) send it no changes and store no state, so the reset
+// that follows is the last thing the node is told. EndDelete undoes the mark
+// when the delete did not happen.
+func (m *Manager) BeginDelete(id int64) {
+	m.init()
+	m.mu.Lock()
+	m.deleting[id] = true
+	m.mu.Unlock()
+}
+
+// EndDelete clears the mark of a delete that failed.
+func (m *Manager) EndDelete(id int64) {
+	m.init()
+	m.mu.Lock()
+	delete(m.deleting, id)
+	delete(m.rejected, id)
+	delete(m.engRejected, id)
+	m.mu.Unlock()
+}
+
+func (m *Manager) isDeleting(id int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.deleting[id]
+}
+
 func (m *Manager) call(ctx context.Context, hc *http.Client, method, u string, body, out any) error {
+	if id, ok := ctx.Value(syncKey{}).(int64); ok && method != http.MethodGet && m.isDeleting(id) {
+		return errDeleting
+	}
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

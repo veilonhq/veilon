@@ -80,7 +80,8 @@ export function NodeSheet({ open, node, onClose, inbounds, onCreated, askInstall
   const addrErr = !okNodeAddr(addr) ? t('node.addrErr') : null;
   const portErr = !Number.isInteger(port) || port < 1 || port > 65535 ? t('node.portErr') : null;
   const valid = !nameErr && !addrErr && !portErr;
-  const busy = save.isPending;
+  const deleting = del.isPending;
+  const busy = save.isPending || deleting;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +115,8 @@ export function NodeSheet({ open, node, onClose, inbounds, onCreated, askInstall
   };
 
   const remove = async () => {
-    if (!node) return;
+    // one delete at a time: it waits for the node's agent (several seconds)
+    if (!node || del.isPending) return;
     const ok = await confirmAction({
       title: t('node.deleteTitle', { name: node.name }),
       body: t('node.deleteBody'),
@@ -216,17 +218,17 @@ export function NodeSheet({ open, node, onClose, inbounds, onCreated, askInstall
       footer={
         <>
           {editing && (
-            <button type="button" className="btn btn--danger-ghost" onClick={remove} style={{ marginInlineEnd: 'auto' }}>
-              <Trash2 size={16} />
-              {t('common.delete')}
+            <button type="button" className="btn btn--danger-ghost" onClick={remove} disabled={busy} aria-busy={deleting} style={{ marginInlineEnd: 'auto' }}>
+              {deleting ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
+              {deleting ? t('common.deleting') : t('common.delete')}
             </button>
           )}
           <button type="button" className="btn" onClick={onClose}>
             {t('common.cancel')}
           </button>
           <button type="submit" form="node-form" className="btn btn--primary" disabled={busy || (touched && !valid)}>
-            {busy ? <Loader2 size={17} className="spin" /> : <Check size={17} />}
-            {busy ? t('common.saving') : editing ? t('common.save') : t('common.create')}
+            {save.isPending ? <Loader2 size={17} className="spin" /> : <Check size={17} />}
+            {save.isPending ? t('common.saving') : editing ? t('common.save') : t('common.create')}
           </button>
         </>
       }

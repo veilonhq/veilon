@@ -86,6 +86,12 @@ func TestNodeDeleteNeedsConfirm(t *testing.T) {
 	if r.nodeExists(id) {
 		t.Fatal("node still exists")
 	}
+	// The confirm button pressed again (a second tap queued while the
+	// first delete waited for the node): the node is gone, not an error.
+	again := r.press(fmt.Sprintf("ndy:%d", id), "<b>نود ها</b>")
+	if strings.Contains(fmt.Sprint(again.p["text"]), "انجام نشد") {
+		t.Fatalf("second press shows an error: %v", again.p["text"])
+	}
 	var e db.AuditLog
 	r.gdb.Where("action = ?", "node.delete").Limit(1).Find(&e)
 	if e.AdminName != fmt.Sprintf("telegram:%d", adminID) {
