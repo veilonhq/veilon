@@ -94,6 +94,7 @@ dependencies {
     // gomobile bind output (veiloncore.aar) dropped into app/libs/.
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-    // FileProvider for the in-app update (already in the graph via the Flutter embedding).
+    // androidx.core (already in the graph via the Flutter embedding). Since
+    // 1.0.14 its FileProvider is no longer declared (no in-app APK install).
     implementation("androidx.core:core:1.13.1")
 }

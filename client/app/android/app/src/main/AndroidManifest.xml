@@ -9,12 +9,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- In-app update: hand the downloaded APK to the system installer
-         (the user still confirms with Install). -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Per-app VPN picker lists installed apps. -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
-        tools:ignore="QueryAllPackagesPermission" />
+    <!-- 1.0.14: no REQUEST_INSTALL_PACKAGES (the update opens the APK link
+         in the browser) and no QUERY_ALL_PACKAGES (the per-app VPN picker sees
+         launcher apps through the queries block below). Both made Play Protect warn. -->
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -79,25 +76,21 @@
                 android:value="true" />
         </service>
 
+        <!-- 1.0.14: not exported. BOOT_COMPLETED comes from the system, which
+             reaches non-exported receivers; other apps cannot call it. -->
         <receiver
             android:name=".BootReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 
-        <!-- In-app update: the downloaded APK (cache/updates/) is shared with
-             the package installer through this provider. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.updates"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
+        <!-- 1.0.14: zxing-android-embedded's own scanner screen is not used
+             (the app has its own QR page), so it is left out. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            tools:node="remove" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
@@ -106,6 +99,11 @@
             android:value="2" />
     </application>
     <queries>
+        <!-- Per-app VPN (split tunneling): apps with a launcher icon. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

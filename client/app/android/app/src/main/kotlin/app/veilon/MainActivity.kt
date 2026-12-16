@@ -232,13 +232,9 @@ class MainActivity : FlutterActivity() {
             }
             "qrDiscard" -> bg(result) { QrImage.discard(applicationContext, s("path")) }
             "openUrl" -> result.success(openUrl(s("url")))
-            // In-app update (1.0.7): see AppUpdate.kt.
+            // In-app update: see AppUpdate.kt (1.0.14: the APK link opens in
+            // the browser; nothing is downloaded or installed by the app).
             "installedAbis" -> bg(result) { AppUpdate.installedAbis(this) }
-            "updateDir" -> bg(result) { AppUpdate.updateDir(this).absolutePath }
-            "sha256File" -> bg(result) { AppUpdate.sha256(this, s("path")) }
-            "canInstallApks" -> result.success(AppUpdate.canInstall(this))
-            "openInstallPermission" -> result.success(AppUpdate.openInstallPermission(this))
-            "installApk" -> result.success(AppUpdate.install(this, s("path")))
             "setTheme" -> result.success(runCatching { applyWindowTheme(s("mode")) }.isSuccess)
             "openVpnSettings" -> {
                 val ok = runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.isSuccess ||
@@ -375,9 +371,23 @@ class MainActivity : FlutterActivity() {
 
     private fun installedApps(): List<Map<String, Any?>> {
         val pm = packageManager
+        // 1.0.14: no QUERY_ALL_PACKAGES. The manifest's <queries> makes every
+        // app with a launcher icon visible; getInstalledApplications returns
+        // those plus the system packages Android always shows. The launcher
+        // query is merged in as well so no launcher app is missed.
+        val byPkg = LinkedHashMap<String, ApplicationInfo>()
         @Suppress("DEPRECATION")
-        val apps = pm.getInstalledApplications(0)
-        return apps.filter { it.packageName != packageName }.map { ai ->
+        val installed = runCatching { pm.getInstalledApplications(0) }.getOrNull()
+        installed?.forEach { byPkg[it.packageName] = it }
+        @Suppress("DEPRECATION")
+        val launchers = runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        }.getOrNull()
+        launchers?.forEach { ri ->
+            val ai = ri.activityInfo?.applicationInfo ?: return@forEach
+            if (!byPkg.containsKey(ai.packageName)) byPkg[ai.packageName] = ai
+        }
+        return byPkg.values.filter { it.packageName != packageName }.map { ai ->
             mapOf(
                 "package" to ai.packageName,
                 "label" to (runCatching { ai.loadLabel(pm).toString() }.getOrNull() ?: ai.packageName),

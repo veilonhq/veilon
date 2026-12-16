@@ -2,9 +2,7 @@
 // the "client-latest" release notes, installed-variant → asset mapping with
 // no fallback, checksums) and the Settings row flow with a fake client.
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:crypto/crypto.dart' as crypto;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -304,11 +302,21 @@ void main() {
       });
     }
 
-    testWidgets('newer version → dialog; unknown installed variant → clear error, nothing downloaded', (t) async {
+    // 1.0.14: the app no longer downloads or installs the APK; Download
+    // opens a link in the browser (see test/v114_test.dart for the rest).
+    testWidgets('newer version → dialog; unknown installed variant → release page opened, nothing downloaded', (t) async {
       addTearDown(t.view.reset);
       final fake = _FakeClient(clientLatest(version: '1.0.8'));
       updateClientFactory = () => fake;
-      addTearDown(() => updateClientFactory = UpdateClient.new);
+      final opened = <Uri>[];
+      updateUrlOpener = (u, _) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() {
+        updateClientFactory = UpdateClient.new;
+        updateUrlOpener = (u, m) async => false;
+      });
       fakeAbis = const ['x86_64'];
       addTearDown(() => fakeAbis = const []);
       final state = await openRow(t, 'en');
@@ -319,17 +327,27 @@ void main() {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
         await t.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text(S('en').t('update.err.noVariant')), findsOneWidget);
+      expect(opened.map((u) => '$u'), ['https://github.com/veilonhq/veilon/releases/tag/client-latest']);
+      expect(find.text(S('en').t('update.pageOpened')), findsOneWidget);
       expect(fake.downloads, isEmpty);
+      expect(calls.where((c) => c.method == 'installApk'), isEmpty);
       await t.pump(const Duration(seconds: 6));
       state.dispose();
     });
 
-    testWidgets('arm64 install but release lacks the arm64 APK → error, no other variant downloaded', (t) async {
+    testWidgets('arm64 install but release lacks the arm64 APK → release page, no other variant opened', (t) async {
       addTearDown(t.view.reset);
       final fake = _FakeClient(clientLatest(version: '1.0.8', variants: const ['armeabi-v7a', 'universal']));
       updateClientFactory = () => fake;
-      addTearDown(() => updateClientFactory = UpdateClient.new);
+      final opened = <Uri>[];
+      updateUrlOpener = (u, _) async {
+        opened.add(u);
+        return true;
+      };
+      addTearDown(() {
+        updateClientFactory = UpdateClient.new;
+        updateUrlOpener = (u, m) async => false;
+      });
       fakeAbis = const ['arm64-v8a'];
       addTearDown(() => fakeAbis = const []);
       final state = await openRow(t, 'fa');
@@ -338,76 +356,12 @@ void main() {
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
         await t.pump(const Duration(milliseconds: 100));
       }
-      expect(find.textContaining('veilon-client-arm64-v8a.apk'), findsOneWidget);
+      expect(opened, hasLength(1));
+      expect(opened.single.path, '/veilonhq/veilon/releases/tag/client-latest');
       expect(fake.downloads, isEmpty);
       await t.pump(const Duration(seconds: 6));
       state.dispose();
     });
-
-    // 1.0.9: the phone's case. Native sha256 fails (PlatformException → ''),
-    // which 1.0.8 showed as "checksum mismatch". Dart hashes now: the
-    // update reaches the installer.
-    testWidgets('native hash failing no longer blocks the update (universal)', (t) async {
-      addTearDown(t.view.reset);
-      final dir = Directory.systemTemp.createTempSync('upd109w');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      final good = List<int>.generate(200000, (i) => (i * 13) & 0xff);
-      final fake = _FakeClient(clientLatest(version: '1.0.8', apkSize: good.length),
-          sums: {'veilon-client-universal.apk': crypto.sha256.convert(good).toString()}, files: [good]);
-      updateClientFactory = () => fake;
-      fakeAbis = const ['arm64-v8a', 'armeabi-v7a'];
-      fakeUpdateDir = dir.path;
-      fakeNativeSha = null;
-      addTearDown(() {
-        updateClientFactory = UpdateClient.new;
-        fakeAbis = const [];
-        fakeUpdateDir = null;
-      });
-      final state = await openRow(t, 'en');
-      await t.tap(find.byKey(const ValueKey('update-go')));
-      for (var i = 0; i < 20; i++) {
-        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-        await t.pump(const Duration(milliseconds: 100));
-      }
-      expect(fake.downloads, ['veilon-client-universal.apk']);
-      expect(calls.where((c) => c.method == 'installApk'), hasLength(1));
-      expect(find.textContaining('checksum'), findsNothing);
-      await t.pump(const Duration(seconds: 6));
-      state.dispose();
-    });
-
-    for (final lang in ['fa', 'en']) {
-      testWidgets('real mismatch twice → one re-download, error shows both hashes ($lang)', (t) async {
-        addTearDown(t.view.reset);
-        final dir = Directory.systemTemp.createTempSync('upd109w');
-        addTearDown(() => dir.deleteSync(recursive: true));
-        final bad = List<int>.generate(1000, (i) => i & 0xff);
-        final fake = _FakeClient(clientLatest(version: '1.0.8', apkSize: bad.length),
-            sums: {'veilon-client-arm64-v8a.apk': '0f4c6865${'0' * 56}'}, files: [bad, bad]);
-        updateClientFactory = () => fake;
-        fakeAbis = const ['arm64-v8a'];
-        fakeUpdateDir = dir.path;
-        addTearDown(() {
-          updateClientFactory = UpdateClient.new;
-          fakeAbis = const [];
-          fakeUpdateDir = null;
-        });
-        final state = await openRow(t, lang);
-        await t.tap(find.byKey(const ValueKey('update-go')));
-        for (var i = 0; i < 20; i++) {
-          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-          await t.pump(const Duration(milliseconds: 100));
-        }
-        expect(fake.downloads, hasLength(2));
-        final got = crypto.sha256.convert(bad).toString().substring(0, 8);
-        expect(find.textContaining('0f4c6865'), findsOneWidget);
-        expect(find.textContaining(got), findsOneWidget);
-        expect(calls.where((c) => c.method == 'installApk'), isEmpty);
-        expect(dir.listSync().whereType<File>(), isEmpty, reason: 'bad file deleted');
-        await t.pump(const Duration(seconds: 6));
-        state.dispose();
-      });
-    }
 
     testWidgets('network error → short message', (t) async {
       addTearDown(t.view.reset);
@@ -422,15 +376,12 @@ void main() {
 }
 
 class _FakeClient extends UpdateClient {
-  _FakeClient(this.release, {this.error, this.sums, this.files = const []});
+  _FakeClient(this.release, {this.error});
   final Map<String, Object?>? release;
   final UpdateError? error;
-  final downloads = <String>[];
 
-  /// 1.0.9: checksums.txt entries (default: fixed a/b/c hashes) and the bytes
-  /// each download writes (one entry per download; none = nothing written).
-  final Map<String, String>? sums;
-  final List<List<int>> files;
+  /// 1.0.14: the app never downloads the APK itself; stays empty.
+  final downloads = <String>[];
 
   @override
   Future<UpdateCheck> check(String currentVersion) async {
@@ -441,14 +392,11 @@ class _FakeClient extends UpdateClient {
   }
 
   @override
-  Future<String> fetchChecksums(ClientRelease r) async => sums != null
-      ? sums!.entries.map((e) => '${e.value}  ${e.key}').join('\n')
-      : '${'a' * 64}  veilon-client-arm64-v8a.apk\n${'b' * 64}  veilon-client-armeabi-v7a.apk\n${'c' * 64}  veilon-client-universal.apk\n';
+  Future<String> fetchChecksums(ClientRelease r) async =>
+      '${'a' * 64}  veilon-client-arm64-v8a.apk\n${'b' * 64}  veilon-client-armeabi-v7a.apk\n${'c' * 64}  veilon-client-universal.apk\n';
 
   @override
   Future<void> download(ReleaseAsset a, String path, {Progress? onProgress, bool Function()? cancelled}) async {
     downloads.add(a.name);
-    final i = downloads.length - 1;
-    if (i < files.length) File(path).writeAsBytesSync(files[i]);
   }
 }

@@ -1,11 +1,13 @@
-// "Check for updates" (1.0.7): settings row → GitHub check → dialog →
-// download of the installed variant → sha256 check → system installer.
-import 'dart:async';
-import 'dart:io';
-
+// "Check for updates" (1.0.7): settings row → GitHub check → dialog.
+// 1.0.14: the Download button opens the APK link of the installed variant
+// in the browser (release page as fallback); the app no longer downloads or
+// installs APKs itself, so it does not need REQUEST_INSTALL_PACKAGES (which
+// made Google Play Protect warn).
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_state.dart';
+import '../../core/contact.dart' show ExternalUrlOpener;
 import '../../core/native.dart';
 import '../../core/update_check.dart';
 import '../../l10n/strings.dart';
@@ -18,6 +20,10 @@ bool _running = false;
 @visibleForTesting
 UpdateClient Function() updateClientFactory = UpdateClient.new;
 
+/// Opens a link outside the app (the browser); replaced in tests.
+@visibleForTesting
+ExternalUrlOpener updateUrlOpener = (uri, mode) => launchUrl(uri, mode: mode);
+
 /// Runs the whole update flow from [context] (a page under the app's
 /// navigator). [client] and [native] are replaceable for tests.
 Future<void> checkForUpdates(BuildContext context, {UpdateClient? client, Native? native}) async {
@@ -28,15 +34,6 @@ Future<void> checkForUpdates(BuildContext context, {UpdateClient? client, Native
   } finally {
     _running = false;
   }
-}
-
-/// Native sha256 as the fallback hasher: '' (any native failure) becomes an
-/// error carrying the native reason instead of a fake mismatch.
-Future<String> nativeSha256(Native native, String path) async {
-  native.lastError = null;
-  final h = await native.sha256File(path);
-  if (h.trim().isEmpty) throw native.lastError ?? 'no hash';
-  return h;
 }
 
 String updateErrorText(S s, Object e) {
@@ -100,6 +97,9 @@ Future<void> _flow(BuildContext context, UpdateClient client, Native native) asy
                 style: TextStyle(color: Palette.muted, fontSize: 12.5)),
             const SizedBox(height: Gap.m),
             Text(notesSnippet(rel.notes, s.lang), style: TextStyle(color: Palette.text2, fontSize: 13, height: 1.55)),
+            const SizedBox(height: Gap.m),
+            Text(s.t('update.browserHint'),
+                key: const ValueKey('update-hint'), style: TextStyle(color: Palette.muted, fontSize: 12.5, height: 1.5)),
           ]),
         ),
       ),
@@ -110,94 +110,28 @@ Future<void> _flow(BuildContext context, UpdateClient client, Native native) asy
       ],
     ),
   );
-  if (go != true || !nav.mounted) return;
+  if (go != true) return;
 
-  // 3. Same variant as installed; no fallback.
-  final progress = ValueNotifier<double?>(null);
-  final phase = ValueNotifier<String>(s.t('update.downloading'));
-  var cancelled = false;
-  late final _DialogHandle dl;
-  dl = _ProgressDialog.show(nav, phase, progress, onCancel: () {
-    cancelled = true;
-    dl.close();
-  }, cancelLabel: s.t('common.cancel'));
-  String? path;
+  // 3. Open the APK of the installed variant in the browser (no fallback to
+  // another variant); the release page when the variant is unknown, the
+  // release has no file for it, or the APK link could not be opened.
+  ApkVariant? variant;
   try {
-    final variant = variantFromLibAbis(await native.installedAbis());
-    if (variant == null) throw const UpdateError('noVariant');
-    final asset = selectApkAsset(rel, variant);
-    final sums = parseChecksums(await client.fetchChecksums(rel));
-    final expected = expectedSha256(sums, asset.name);
-    final dir = await native.updateDir();
-    if (dir == null || dir.isEmpty) throw const UpdateError('install', 'no update folder');
-    // Old downloads go first (keeps the cache small).
+    variant = variantFromLibAbis(await native.installedAbis());
+  } catch (_) {}
+  final links = updateLinksFor(rel, variant);
+  for (var i = 0; i < links.length; i++) {
+    var ok = false;
     try {
-      for (final f in Directory(dir).listSync()) {
-        if (f is File && f.path.endsWith('.apk')) f.deleteSync();
-      }
+      ok = await updateUrlOpener(links[i], LaunchMode.externalApplication);
     } catch (_) {}
-    path = '$dir/${asset.name}';
-    // 1.0.9: Dart hashes the file (native only as a fallback), the length
-    // on disk is checked, and a damaged or unverifiable file is deleted and
-    // downloaded once more before an error is shown.
-    await downloadVerified(
-      client,
-      asset,
-      path,
-      expected,
-      onProgress: (got, total) => progress.value = total > 0 ? (got / total).clamp(0.0, 1.0) : null,
-      cancelled: () => cancelled,
-      nativeHash: (p) => nativeSha256(native, p),
-      onVerify: () {
-        phase.value = s.t('update.verifying');
-        progress.value = null;
-      },
-      onRetry: (_, _) {
-        phase.value = s.t('update.retrying');
-        progress.value = null;
-      },
-    );
-    if (cancelled) throw const UpdateError('cancelled');
-    phase.value = s.t('update.installing');
-    var res = await native.installApk(path);
-    if (res == 'permission') {
-      phase.value = s.t('update.permission');
-      // Wait for the user to come back from the "install unknown apps" page.
-      await _waitForResume(const Duration(minutes: 5));
-      if (cancelled) throw const UpdateError('cancelled');
-      res = await native.installApk(path);
-      if (res == 'permission') throw UpdateError('install', s.t('update.permission'));
+    if (ok) {
+      final apk = i == 0 && links.length > 1;
+      toastOn(messenger, s.t(apk ? 'update.opened' : 'update.pageOpened'));
+      return;
     }
-    // 1.0.8 (L5): the APK must be signed with the installed app's key.
-    if (res == 'signature mismatch') throw const UpdateError('signature');
-    if (res != 'ok') throw UpdateError('install', res);
-    dl.close();
-  } catch (e) {
-    dl.close();
-    if (path != null && e is UpdateError && retryableUpdateErrors.contains(e.code)) {
-      try {
-        File(path).deleteSync();
-      } catch (_) {}
-    }
-    toastOn(messenger, updateErrorText(s, e), error: true);
-  } finally {
-    // Disposed after the dialog's exit animation.
-    Future<void>.delayed(const Duration(seconds: 1), () {
-      progress.dispose();
-      phase.dispose();
-    });
   }
-}
-
-Future<void> _waitForResume(Duration max) {
-  final c = Completer<void>();
-  var paused = false;
-  late final AppLifecycleListener l;
-  l = AppLifecycleListener(onStateChange: (st) {
-    if (st == AppLifecycleState.paused || st == AppLifecycleState.inactive || st == AppLifecycleState.hidden) paused = true;
-    if (st == AppLifecycleState.resumed && paused && !c.isCompleted) c.complete();
-  });
-  return c.future.timeout(max, onTimeout: () {}).whenComplete(l.dispose);
+  toastOn(messenger, s.t('update.err.openFailed'), error: true);
 }
 
 class _DialogHandle {
@@ -233,36 +167,3 @@ abstract final class _BusyDialog {
   }
 }
 
-abstract final class _ProgressDialog {
-  static _DialogHandle show(NavigatorState nav, ValueNotifier<String> phase, ValueNotifier<double?> progress,
-      {required VoidCallback onCancel, required String cancelLabel}) {
-    final h = _DialogHandle(nav);
-    showDialog<void>(
-      context: nav.context,
-      barrierDismissible: false,
-      builder: (ctx) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          key: const ValueKey('update-progress'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ValueListenableBuilder<String>(valueListenable: phase, builder: (_, t, _) => Text(t)),
-            const SizedBox(height: Gap.m),
-            ValueListenableBuilder<double?>(
-              valueListenable: progress,
-              builder: (_, v, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                LinearProgressIndicator(value: v, minHeight: 6, borderRadius: BorderRadius.circular(3)),
-                const SizedBox(height: Gap.xs),
-                Text(v == null ? ' ' : '${(v * 100).round()}%',
-                    textDirection: TextDirection.ltr,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(color: Palette.muted, fontSize: 12)),
-              ]),
-            ),
-          ]),
-          actions: [TextButton(onPressed: onCancel, child: Text(cancelLabel))],
-        ),
-      ),
-    ).whenComplete(() => h._open = false);
-    return h;
-  }
-}

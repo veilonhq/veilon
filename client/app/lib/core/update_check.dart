@@ -368,6 +368,22 @@ String notesSnippet(String body, String lang, {int maxChars = 600}) {
   return text.length <= maxChars ? text : '${text.substring(0, maxChars).trimRight()}…';
 }
 
+/// 1.0.14: the links the update button opens in the browser, in order: the
+/// APK of the installed [variant] (when the release has it on an allowed
+/// https host), then the release page. The app itself no longer downloads or
+/// installs APKs (no REQUEST_INSTALL_PACKAGES).
+List<Uri> updateLinksFor(ClientRelease r, ApkVariant? variant) {
+  final out = <Uri>[];
+  if (variant != null) {
+    final a = r.asset(apkAssetName(variant));
+    final u = a == null ? null : Uri.tryParse(a.url);
+    if (u != null && isAllowedUpdateUrl(u)) out.add(u);
+  }
+  final page = Uri.tryParse(r.htmlUrl);
+  out.add(page != null && isAllowedUpdateUrl(page) ? page : Uri.parse(updateReleasePage));
+  return out;
+}
+
 /// Result of a check.
 class UpdateCheck {
   const UpdateCheck(this.current, this.latest);
