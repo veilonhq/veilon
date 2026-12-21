@@ -95,7 +95,7 @@ func (s *Service) portConflict(port int, main bool, node int64, other string) *C
 // a reserved port of the main server (panel, Xray / sing-box API), a
 // node's agent port, or another inbound (not TUN, which has no port) that
 // runs on the same server.
-func (s *Service) checkPort(id int64, port int, want servers) error {
+func (s *Service) checkPort(id int64, port int, protocol string, want servers) error {
 	if want.empty() {
 		return nil
 	}
@@ -137,6 +137,9 @@ func (s *Service) checkPort(id int64, port int, want servers) error {
 	}
 	placed := Placements(s.DB)
 	for _, o := range rows {
+		if sharesDNSPort(protocol, o.Protocol) {
+			continue // DNS tunnels share port 53 (one DNS router)
+		}
 		if main, node, ok := want.shared(serversOf(o.ServeMain, placed[o.ID])); ok {
 			return s.portConflict(port, main, node, o.Remark)
 		}

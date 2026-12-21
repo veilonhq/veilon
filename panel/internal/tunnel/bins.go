@@ -82,6 +82,22 @@ var Tools = map[string]Tool{
 		"amd64": {URL: "https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.3.1/trusttunnel-v1.3.1-linux-x86_64.tar.gz", SHA256: "29fd330eafab37eb8ab668dcbd57aa8f99b46e26b268e5dc9b416a483fadca97"},
 		"arm64": {URL: "https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.3.1/trusttunnel-v1.3.1-linux-aarch64.tar.gz", SHA256: "b82795893d50ea1ffe92fe5712d14282a024e87ee968cca25afdc4cb0aae6238"},
 	}},
+	// DNS tunnel servers. dnstt (also serves NoizDNS clients) and
+	// Slipstream: the bare binaries of the SlipNet project's SlipGate
+	// release (AGPL-3.0; GitHub's asset digests). VayDNS: the upstream
+	// release (CC0; its .sha256 files).
+	"dnstt-server": {Name: "dnstt-server", Version: "slipgate-v1.6.8", Bin: "dnstt-server", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/anonvector/slipgate/releases/download/v1.6.8/dnstt-server-linux-amd64", SHA256: "c5e627b03e1e79329450833adcd52cf907d8102fd9d2498a2ffbdee1d69ff02f"},
+		"arm64": {URL: "https://github.com/anonvector/slipgate/releases/download/v1.6.8/dnstt-server-linux-arm64", SHA256: "29bbfca9f306754c98203307c69ef304f74035f68fa70fd12fc51d4ed7339474"},
+	}},
+	"slipstream-server": {Name: "slipstream-server", Version: "slipgate-v1.6.8", Bin: "slipstream-server", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/anonvector/slipgate/releases/download/v1.6.8/slipstream-server-linux-amd64", SHA256: "d0254a986e7841cc1555fec459db6df562dd24c1186af6656c20a4a90d9e11ef"},
+		"arm64": {URL: "https://github.com/anonvector/slipgate/releases/download/v1.6.8/slipstream-server-linux-arm64", SHA256: "2f9effd90f8bd73e07ac100ad0362573d91476731fe8223909da454272e15bb3"},
+	}},
+	"vaydns-server": {Name: "vaydns-server", Version: "v0.2.8", Bin: "vaydns-server", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/net2share/vaydns/releases/download/v0.2.8/vaydns-server-linux-amd64", SHA256: "2db606ab570743950ed5c67af2181199b7c619e5eb793bf6265e9a34729890d3"},
+		"arm64": {URL: "https://github.com/net2share/vaydns/releases/download/v0.2.8/vaydns-server-linux-arm64", SHA256: "8755e68cc7a0b725da78d811f90670c7042375ad5a9abef400bf6fc1c8af959b"},
+	}},
 	// udp2raw (GitHub's asset digests; the binary is named per arch).
 	"udp2raw": {Name: "udp2raw", Version: "20261129.0", Bin: "udp2raw", Assets: map[string]Asset{
 		"amd64": {URL: "https://github.com/wangyu-/udp2raw/releases/download/20261129.0/udp2raw_amd64.tar.gz", SHA256: "78ae0506693d628083bcb0c34d1d6cf22ccc5c2dfb4a569c73aaefe6538378e8", Bin: "udp2raw_amd64"},

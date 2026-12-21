@@ -21,7 +21,11 @@
     "hysteria1",
     "mieru",
     "shadowquic",
-    "trusttunnel"
+    "trusttunnel",
+    "dnstt",
+    "noizdns",
+    "slipstream",
+    "vaydns"
   ],
   "per": {
     "amneziawg": {
@@ -49,6 +53,19 @@
       "port": true,
       "node_capable": false,
       "tls_required": true
+    },
+    "dnstt": {
+      "networks": [],
+      "securities": {
+        "": [
+          "none"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": false
     },
     "http": {
       "networks": [],
@@ -155,6 +172,19 @@
       "node_capable": false,
       "tls_required": true
     },
+    "noizdns": {
+      "networks": [],
+      "securities": {
+        "": [
+          "none"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": false
+    },
     "shadowquic": {
       "networks": [],
       "securities": {
@@ -210,6 +240,19 @@
       "tls_required": false
     },
     "shadowtls": {
+      "networks": [],
+      "securities": {
+        "": [
+          "none"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": false
+    },
+    "slipstream": {
       "networks": [],
       "securities": {
         "": [
@@ -329,6 +372,19 @@
       "sniffing": false,
       "port": true,
       "node_capable": true,
+      "tls_required": false
+    },
+    "vaydns": {
+      "networks": [],
+      "securities": {
+        "": [
+          "none"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
       "tls_required": false
     },
     "vless": {
@@ -526,6 +582,17 @@
       "tcp",
       "udp",
       "tcp,udp"
+    ],
+    "vaydns_records": [
+      "txt",
+      "null",
+      "cname",
+      "a",
+      "aaaa",
+      "mx",
+      "ns",
+      "srv",
+      "caa"
     ],
     "xhttp_modes": [
       "auto",

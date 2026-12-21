@@ -5,6 +5,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"github.com/veilonhq/veilon/panel/internal/cores"
 	"log/slog"
 	"net"
 	"net/http"
@@ -74,6 +75,8 @@ type Server struct {
 	Tunnels *tunnels.Service
 	// Telegram is the admin bot (may be nil).
 	Telegram *tgbot.Bot
+	// DNSHub is the DNS tunnels' router (may be nil).
+	DNSHub *cores.DNSHub
 
 	settings atomic.Pointer[db.Settings]
 	api      http.Handler

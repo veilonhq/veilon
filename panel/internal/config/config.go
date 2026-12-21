@@ -34,8 +34,10 @@ type Config struct {
 	// TrustTunnel inbounds), downloaded with a checksum when missing.
 	MihomoBin      string
 	TrustTunnelBin string
-	TrustProxy     bool
-	ACMEDirectory  string
+	// DNS tunnel servers (pinned releases, downloaded when missing).
+	DNSTTBin, SlipstreamBin, VayDNSBin string
+	TrustProxy                         bool
+	ACMEDirectory                      string
 	// ACMECAFile and ACMEAllowPrivateIPs exist only for local testing
 	// against a private ACME CA such as Pebble: a PEM bundle of extra roots
 	// trusted for the ACME directory, and permission to order certificates
@@ -114,6 +116,9 @@ func Load() (*Config, error) {
 	c.MTGVersion = get("VEILON_MTG_VERSION", "1.15.0")
 	c.MihomoBin = get("VEILON_MIHOMO_BIN", filepath.Join(c.DataDir, "mihomo", "mihomo"))
 	c.TrustTunnelBin = get("VEILON_TRUSTTUNNEL_BIN", filepath.Join(c.DataDir, "trusttunnel", "trusttunnel_endpoint"))
+	c.DNSTTBin = get("VEILON_DNSTT_BIN", filepath.Join(c.DataDir, "dnstt", "dnstt-server"))
+	c.SlipstreamBin = get("VEILON_SLIPSTREAM_BIN", filepath.Join(c.DataDir, "slipstream", "slipstream-server"))
+	c.VayDNSBin = get("VEILON_VAYDNS_BIN", filepath.Join(c.DataDir, "vaydns", "vaydns-server"))
 	c.TrustProxy = parseBool(get("VEILON_TRUST_PROXY", "false"))
 	c.ACMEDirectory = get("VEILON_ACME_DIRECTORY", "https://acme-v02.api.letsencrypt.org/directory")
 	c.ACMECAFile = get("VEILON_ACME_CA_FILE", "")
@@ -142,7 +147,8 @@ func parseBool(s string) bool {
 func (c *Config) EnsureDirs() error {
 	for _, d := range []string{c.DataDir, filepath.Join(c.DataDir, "xray"), filepath.Join(c.DataDir, "certs"),
 		filepath.Join(c.DataDir, "sing-box"), filepath.Join(c.DataDir, "mtg"), filepath.Join(c.DataDir, "amneziawg"),
-		filepath.Join(c.DataDir, "mihomo"), filepath.Join(c.DataDir, "trusttunnel")} {
+		filepath.Join(c.DataDir, "mihomo"), filepath.Join(c.DataDir, "trusttunnel"),
+		filepath.Join(c.DataDir, "dnstt"), filepath.Join(c.DataDir, "slipstream"), filepath.Join(c.DataDir, "vaydns")} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
 		}

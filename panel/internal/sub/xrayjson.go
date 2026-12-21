@@ -12,8 +12,9 @@ import (
 func XraySupported(p *Proxy) bool {
 	switch p.Protocol {
 	case inbounds.TUIC, inbounds.AmneziaWG, inbounds.MTProto, inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive,
-		inbounds.Hysteria1, inbounds.Mieru, inbounds.ShadowQUIC, inbounds.TrustTunnel:
-		return false // sing-box protocols Xray has no client for
+		inbounds.Hysteria1, inbounds.Mieru, inbounds.ShadowQUIC, inbounds.TrustTunnel,
+		inbounds.DNSTT, inbounds.NoizDNS, inbounds.Slipstream, inbounds.VayDNS:
+		return false // protocols Xray has no client for
 	}
 	return true
 }

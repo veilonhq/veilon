@@ -38,6 +38,11 @@ const (
 	Mieru       = "mieru"     // mihomo
 	ShadowQUIC  = "shadowquic"
 	TrustTunnel = "trusttunnel" // the TrustTunnel endpoint (HTTP/2 + HTTP/3)
+	// DNS tunnels (see dnstun.go).
+	DNSTT      = "dnstt"
+	NoizDNS    = "noizdns"
+	Slipstream = "slipstream"
+	VayDNS     = "vaydns"
 )
 
 // Engines that run inbounds.
@@ -48,6 +53,10 @@ const (
 	EngineAWG     = "amneziawg"
 	EngineMihomo  = "mihomo"
 	EngineTT      = "trusttunnel"
+	// DNS tunnel servers: one dnstt server serves dnstt and NoizDNS clients.
+	EngineDNSTT      = "dnstt"
+	EngineSlipstream = "slipstream"
+	EngineVayDNS     = "vaydns"
 )
 
 // Engine returns the process that serves a protocol.
@@ -59,6 +68,12 @@ func Engine(protocol string) string {
 		return EngineMihomo
 	case TrustTunnel:
 		return EngineTT
+	case DNSTT, NoizDNS:
+		return EngineDNSTT
+	case Slipstream:
+		return EngineSlipstream
+	case VayDNS:
+		return EngineVayDNS
 	case MTProto:
 		return EngineMTG
 	case AmneziaWG:
@@ -128,7 +143,7 @@ func TLSRequired(protocol string) bool {
 // so Xray routes and counts it per user.
 func Bridged(protocol string) bool {
 	switch Engine(protocol) {
-	case EngineSingbox, EngineMihomo, EngineTT:
+	case EngineSingbox, EngineMihomo, EngineTT, EngineDNSTT, EngineSlipstream, EngineVayDNS:
 		return true
 	}
 	return false
@@ -199,6 +214,16 @@ type Settings struct {
 	PaddingScheme []string `json:"padding_scheme"`
 	// TUIC / ShadowQUIC congestion control: bbr, cubic or new_reno.
 	Congestion string `json:"congestion"`
+	// DNS tunnels: the tunnel domain (t.example.com), the name-server host
+	// it is delegated to (ns.example.com), the DNS record type VayDNS
+	// carries data in, and the resolvers share links start with
+	// ("8.8.8.8:53"). The Noise keys (dnstt, NoizDNS, VayDNS) are
+	// PrivateKey/PublicKey as 64 hex digits; MTU is the largest DNS
+	// response.
+	Domain     string   `json:"domain"`
+	NSHost     string   `json:"ns_host"`
+	RecordType string   `json:"record_type"`
+	Resolvers  []string `json:"resolvers"`
 	// Mieru: the multiplexing level clients are told to use.
 	Multiplexing string `json:"multiplexing"`
 	// TrustTunnel: http2, http3 or both (what the endpoint serves; links
@@ -332,6 +357,9 @@ func Transports(v *View) (tcp, udp bool) {
 		tcp = true
 	case Hysteria1, ShadowQUIC:
 		udp = true
+	case DNSTT, NoizDNS, Slipstream, VayDNS:
+		// The DNS router answers on both (resolvers retry over TCP).
+		tcp, udp = true, true
 	case TrustTunnel:
 		u := v.Settings.Upstream
 		tcp, udp = u != "http3", u == "http3" || u == "both"
@@ -521,6 +549,10 @@ func normalizeProtocol(v *View) error {
 		}
 		if !in(s.Congestion, TUICCongestions) {
 			return verr("settings.congestion must be bbr, cubic or new_reno")
+		}
+	case DNSTT, NoizDNS, Slipstream, VayDNS:
+		if err := normalizeDNSTunnel(v, src, &s); err != nil {
+			return err
 		}
 	case TrustTunnel:
 		s.Upstream = src.Upstream
@@ -763,7 +795,7 @@ func normalizeProtocol(v *View) error {
 		v.TLS.SNI = strings.TrimSpace(v.TLS.SNI)
 	}
 	switch v.Protocol {
-	case Hysteria, TUIC, WireGuard, AmneziaWG, Hysteria1, ShadowQUIC:
+	case Hysteria, TUIC, WireGuard, AmneziaWG, Hysteria1, ShadowQUIC, DNSTT, NoizDNS, Slipstream, VayDNS:
 		v.Network = "udp"
 	case Masque:
 		v.Network = "quic"

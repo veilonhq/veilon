@@ -74,6 +74,11 @@ type Proxy struct {
 	// the self-signed leaf certificate to trust (nil for a CA one).
 	TTUpstream string
 	CertDER    []byte
+	// DNS tunnels: the tunnel domain, the resolvers the link starts with
+	// ("8.8.8.8:53"), VayDNS's record type; PublicKey is the Noise key.
+	Domain     string
+	Resolvers  []string
+	RecordType string
 	// WireGuard / AmneziaWG client side.
 	WG *WGClient
 	// MTProto FakeTLS secret.
@@ -229,6 +234,10 @@ func BuildProxiesX(u *db.User, ibs []inbounds.View, s db.Settings, reqHost strin
 			}
 		case inbounds.Naive:
 			p.Username, p.Password = xrayEmail(u), u.Password
+		case inbounds.DNSTT, inbounds.NoizDNS, inbounds.Slipstream, inbounds.VayDNS:
+			// The SOCKS5 login inside the tunnel (the gate checks it).
+			p.Username, p.Password = xrayEmail(u), u.Password
+			p.Domain, p.Resolvers, p.RecordType, p.PublicKey = st.Domain, st.Resolvers, st.RecordType, st.PublicKey
 		case inbounds.TUIC:
 			p.UUID, p.Password, p.Congestion = u.UUID, u.Password, st.Congestion
 		case inbounds.HTTP, inbounds.Mixed, inbounds.Socks:

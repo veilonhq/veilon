@@ -81,6 +81,8 @@ func extraURI(p *Proxy) string {
 		return "mierus://" + url.UserPassword(p.Username, p.Password).String() + "@" + strings.Trim(p.Server, "[]") + "?" + q.Encode()
 	case inbounds.TrustTunnel:
 		return TrustTunnelLink(p)
+	case inbounds.DNSTT, inbounds.NoizDNS, inbounds.Slipstream, inbounds.VayDNS:
+		return SlipNetLink(p)
 	case inbounds.Naive:
 		// naive+https://user:pass@host:port (NaiveProxy clients verify the
 		// certificate: a self-signed one needs the sing-box JSON instead).

@@ -128,7 +128,7 @@ func (v *View) Tag() string { return fmt.Sprintf("inbound-%d", v.ID) }
 
 // Allowed values.
 var (
-	Protocols  = []string{VLESS, VMess, Trojan, Shadowsocks, Hysteria, TUIC, WireGuard, AmneziaWG, HTTP, Mixed, Socks, Tunnel, TUN, MTProto, Masque, ShadowTLS, AnyTLS, Naive, Hysteria1, Mieru, ShadowQUIC, TrustTunnel}
+	Protocols  = []string{VLESS, VMess, Trojan, Shadowsocks, Hysteria, TUIC, WireGuard, AmneziaWG, HTTP, Mixed, Socks, Tunnel, TUN, MTProto, Masque, ShadowTLS, AnyTLS, Naive, Hysteria1, Mieru, ShadowQUIC, TrustTunnel, DNSTT, NoizDNS, Slipstream, VayDNS}
 	Networks   = []string{"tcp", "ws", "grpc", "httpupgrade", "xhttp", "kcp"}
 	Securities = []string{"none", "tls", "reality"}
 	SSMethods  = []string{"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm"}
@@ -302,6 +302,9 @@ func fixNil(s *Settings) {
 	if s.PaddingScheme == nil {
 		s.PaddingScheme = []string{}
 	}
+	if s.Resolvers == nil {
+		s.Resolvers = []string{}
+	}
 }
 
 // Normalize validates v and fills defaults. It does not check cross-row
@@ -325,6 +328,9 @@ func Normalize(v *View) error {
 	}
 	if !in(v.Security, Securities) {
 		return verr("security must be one of %s", strings.Join(Securities, ", "))
+	}
+	if IsDNSTunnel(v.Protocol) && v.Port == 0 {
+		v.Port = DNSTunnelDefaultPort
 	}
 	if v.Protocol != TUN && (v.Port < 1 || v.Port > 65535) {
 		return verr("port must be 1-65535")
@@ -550,6 +556,10 @@ type Service struct {
 	// main), other than the entry port of inbound selfInbound (nil = no
 	// tunnels).
 	TunnelPortHolder func(server int64, port int, selfInbound int64) *ConflictError
+	// DNSPortFree checks that the main server's port is free for the DNS
+	// router before the first DNS tunnel inbound takes it (nil = not
+	// checked). Later DNS tunnels on the port share the router.
+	DNSPortFree func(port int) error
 }
 
 func (s *Service) changed() {
@@ -648,7 +658,7 @@ func (s *Service) checkUnique(v *View, prev *db.Inbound) error {
 	if prev != nil && prev.Port == v.Port && prev.Protocol != TUN {
 		want = want.minus(serversOf(prev.ServeMain, Placements(s.DB)[prev.ID]))
 	}
-	return s.checkPort(v.ID, v.Port, want)
+	return s.checkPort(v.ID, v.Port, v.Protocol, want)
 }
 
 // naiveCertMsg: NaiveProxy clients (Chromium's network stack) trust no
@@ -676,7 +686,7 @@ func (s *Service) checkCross(v *View) error {
 			if _, _, ok := mine.shared(serversOf(o.ServeMain, placed[o.ID])); !ok {
 				continue
 			}
-			if !listenOverlap(o.Listen, v.Listen) {
+			if !listenOverlap(o.Listen, v.Listen) || sharesDNSPort(o.Protocol, v.Protocol) {
 				continue
 			}
 			ot, ou := Transports(&o)
@@ -694,6 +704,21 @@ func (s *Service) checkCross(v *View) error {
 			o := FromModel(&rows[i])
 			if o.Settings.TunName == v.Settings.TunName {
 				return verr("TUN interface %q is already used by inbound %q", v.Settings.TunName, o.Remark)
+			}
+		}
+	}
+	if IsDNSTunnel(v.Protocol) {
+		if err := s.checkDNSDomain(v); err != nil {
+			return err
+		}
+		if s.DNSPortFree != nil {
+			var n int64
+			s.DB.Model(&db.Inbound{}).Where("id <> ? AND port = ? AND protocol IN ?", v.ID, v.Port,
+				[]string{DNSTT, NoizDNS, Slipstream, VayDNS}).Count(&n)
+			if n == 0 {
+				if err := s.DNSPortFree(v.Port); err != nil {
+					return err
+				}
 			}
 		}
 	}

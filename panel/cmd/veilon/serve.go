@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/veilonhq/veilon/panel/internal/dnstun"
 	"log/slog"
 	"net"
 	"net/http"
@@ -104,6 +105,10 @@ func cmdServe(args []string) error {
 		Hop: func(ibs []inbounds.View) { _ = hopper.Apply(porthop.FromViews(ibs)) },
 	})
 	self, _ := os.Executable()
+	dnsHub := cores.NewDNSHub(sbPort)
+	dnsOpt := func(bin string) cores.Options {
+		return cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: bin, AutoDownload: cfg.XrayAutoDownload, BridgePort: sbPort}
+	}
 	core := &cores.Set{Engines: []cores.Engine{
 		xcore,
 		cores.NewSingbox(cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: cfg.SingboxBin, Version: cfg.SingboxVersion, AutoDownload: cfg.XrayAutoDownload, BridgePort: sbPort,
@@ -114,6 +119,9 @@ func cmdServe(args []string) error {
 		cores.NewTrustTunnel(cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: cfg.TrustTunnelBin, AutoDownload: cfg.XrayAutoDownload, BridgePort: sbPort},
 			func(id int64, ip string) { connGuard.ObserveUser(id, ip, 0) }),
 		cores.NewAWG(cores.Options{DB: gdb, DataDir: cfg.DataDir, AWGPeers: connGuard.SetAWGPeers}, self),
+		cores.NewDNSTunnel(inbounds.EngineDNSTT, dnsOpt(cfg.DNSTTBin), dnsHub),
+		cores.NewDNSTunnel(inbounds.EngineSlipstream, dnsOpt(cfg.SlipstreamBin), dnsHub),
+		cores.NewDNSTunnel(inbounds.EngineVayDNS, dnsOpt(cfg.VayDNSBin), dnsHub),
 	}}
 	// Remote nodes get every change too (their config is rendered from the
 	// same users, inbounds and template).
@@ -160,6 +168,27 @@ func cmdServe(args []string) error {
 			return []int{srv.Settings().PanelPort, apiPort, sbPort}
 		},
 		NodeCaps: nodeMgr.Caps,
+		// A DNS tunnel needs the DNS port: refused while another program
+		// listens there on a public or wildcard address (only
+		// systemd-resolved's stub listener on 127.0.0.53 is fine).
+		DNSPortFree: func(port int) error {
+			if dnsHub.Listening(port) {
+				return nil
+			}
+			st := dnstun.Probe(port, false)
+			if st.State != "busy" {
+				return nil
+			}
+			who := ""
+			for _, h := range st.Holders {
+				if h.Process != "" {
+					who = " by " + h.Process
+					break
+				}
+			}
+			return &inbounds.ConflictError{Field: "port", Port: port, Server: "main",
+				Msg: fmt.Sprintf("Port %d is held%s on this server; free it first (see the DNS port check)", port, who)}
+		},
 		XrayVersion: func(nodeID int64) string {
 			if nodeID == 0 {
 				return xcore.Status().Version
@@ -245,6 +274,7 @@ func cmdServe(args []string) error {
 		Tunnels:  tunSvc,
 		Live:     func(id int64) []string { return connGuard.Tracker.Live(id, time.Now().UTC()) },
 		Telegram: tgBot,
+		DNSHub:   dnsHub,
 		// Ad/torrent/adult blocking toggles: re-render main and nodes now.
 		OnCoreSettings: func() { reloadAll(); connGuard.Refresh() },
 		OnListenerChange: func() {

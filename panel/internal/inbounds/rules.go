@@ -110,6 +110,7 @@ func Rules() WizardRules {
 		"enc_auths":        EncAuths,
 		"enc_modes":        EncModes,
 		"enc_rtts":         EncRTTs,
+		"vaydns_records":   VayDNSRecordTypes,
 	}}
 	for _, p := range Protocols {
 		nets := NetworksFor(p)

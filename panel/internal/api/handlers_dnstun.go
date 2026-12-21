@@ -1,0 +1,176 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/veilonhq/veilon/panel/internal/audit"
+	"github.com/veilonhq/veilon/panel/internal/certs"
+	"github.com/veilonhq/veilon/panel/internal/db"
+	"github.com/veilonhq/veilon/panel/internal/dnstun"
+	"github.com/veilonhq/veilon/panel/internal/inbounds"
+)
+
+// DNS tunnel setup helpers: the records to add, a live check through
+// public resolvers, and the DNS port on this server.
+
+type dnsRecordsResp struct {
+	Domain  string          `json:"domain"`
+	NSHost  string          `json:"ns_host"`
+	IPv4    string          `json:"ipv4"`
+	IPv6    string          `json:"ipv6"`
+	Records []dnstun.Record `json:"records"`
+}
+
+// dnsTunnelTarget reads domain, ns_host, ipv4 and ipv6 from the query;
+// the name-server host defaults to the suggestion and the addresses to
+// the server's own public ones.
+func (s *Server) dnsTunnelTarget(w http.ResponseWriter, r *http.Request) (*dnsRecordsResp, bool) {
+	q := r.URL.Query()
+	d := inbounds.NormalizeDomain(q.Get("domain"))
+	if d == "" || inbounds.ParentDomain(d) == "" {
+		writeErr(w, 400, "invalid", "domain must be a subdomain of a domain you own, e.g. t.example.com")
+		return nil, false
+	}
+	ns := inbounds.NormalizeDomain(q.Get("ns_host"))
+	if ns == "" {
+		ns = inbounds.SuggestNSHost(d)
+	}
+	if inbounds.InDomain(ns, d) {
+		writeErr(w, 400, "invalid", "ns_host must be outside the tunnel domain")
+		return nil, false
+	}
+	out := &dnsRecordsResp{Domain: d, NSHost: ns, IPv4: q.Get("ipv4"), IPv6: q.Get("ipv6")}
+	for _, v := range []*string{&out.IPv4, &out.IPv6} {
+		if *v != "" {
+			if ip := net.ParseIP(*v); ip == nil {
+				writeErr(w, 400, "invalid", "ipv4/ipv6 must be IP addresses")
+				return nil, false
+			} else {
+				*v = ip.String()
+			}
+		}
+	}
+	if out.IPv4 == "" && out.IPv6 == "" {
+		st := s.Settings()
+		if ip := net.ParseIP(st.ServerAddress); ip != nil {
+			if ip.To4() != nil {
+				out.IPv4 = ip.String()
+			} else {
+				out.IPv6 = ip.String()
+			}
+		} else {
+			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+			det := certs.DetectPublicIP(ctx)
+			cancel()
+			out.IPv4, out.IPv6 = det.IPv4, det.IPv6
+		}
+	}
+	return out, true
+}
+
+func (s *Server) dnsTunnelRecords(w http.ResponseWriter, r *http.Request, a *db.Admin) {
+	t, ok := s.dnsTunnelTarget(w, r)
+	if !ok {
+		return
+	}
+	t.Records = dnstun.Records(t.Domain, t.NSHost, t.IPv4, t.IPv6)
+	writeJSON(w, 200, t)
+}
+
+func (s *Server) dnsTunnelCheck(w http.ResponseWriter, r *http.Request, a *db.Admin) {
+	t, ok := s.dnsTunnelTarget(w, r)
+	if !ok {
+		return
+	}
+	in := dnstun.CheckInput{Domain: t.Domain, NSHost: t.NSHost, IPv4: t.IPv4, IPv6: t.IPv6}
+	if s.DNSHub != nil {
+		in.Seen = s.DNSHub.Seen
+		in.Listening = s.dnsServes(t.Domain)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	res := dnstun.Check(ctx, in)
+	ok = true
+	for _, it := range res {
+		ok = ok && it.OK
+	}
+	writeJSON(w, 200, map[string]any{"domain": t.Domain, "ns_host": t.NSHost, "ipv4": t.IPv4, "ipv6": t.IPv6,
+		"records": dnstun.Records(t.Domain, t.NSHost, t.IPv4, t.IPv6), "checks": res, "ok": ok})
+}
+
+// dnsServes reports whether an enabled DNS tunnel inbound serves the domain
+// and the router listens on its port.
+func (s *Server) dnsServes(domain string) bool {
+	var rows []db.Inbound
+	s.DB.Where("protocol IN ? AND enabled = ?", []string{inbounds.DNSTT, inbounds.NoizDNS, inbounds.Slipstream, inbounds.VayDNS}, true).Find(&rows)
+	for i := range rows {
+		v := inbounds.FromModel(&rows[i])
+		if v.Settings.Domain == domain {
+			return s.DNSHub.Listening(v.Port)
+		}
+	}
+	return false
+}
+
+func (s *Server) dnsTunnelPort(w http.ResponseWriter, r *http.Request, a *db.Admin) {
+	port := inbounds.DNSTunnelDefaultPort
+	if p := r.URL.Query().Get("port"); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 {
+			writeErr(w, 400, "invalid", "port must be 1-65535")
+			return
+		}
+		port = n
+	}
+	veilon := s.DNSHub != nil && s.DNSHub.Listening(port)
+	st := dnstun.Probe(port, veilon)
+	resp := map[string]any{"port": st.Port, "state": st.State, "holders": st.Holders, "resolved": st.Resolved, "stub_off": st.StubOff}
+	if s.DNSHub != nil {
+		for _, l := range s.DNSHub.Status() {
+			if l.Port == port {
+				resp["router"] = l
+			}
+		}
+	}
+	writeJSON(w, 200, resp)
+}
+
+func (s *Server) dnsTunnelStub(w http.ResponseWriter, r *http.Request, a *db.Admin) {
+	var body struct {
+		Action string `json:"action"` // disable | restore
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	var err error
+	switch body.Action {
+	case "disable":
+		err = dnstun.DisableStub(ctx)
+	case "restore":
+		err = dnstun.RestoreStub(ctx)
+	default:
+		writeErr(w, 400, "invalid", "action must be disable or restore")
+		return
+	}
+	if errors.Is(err, dnstun.ErrNoResolved) {
+		writeErr(w, 409, "no_resolved", err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, 500, "stub_failed", err.Error())
+		return
+	}
+	audit.Log(s.DB, a, "dns.stub."+body.Action, "", s.clientIP(r))
+	// The router may now take the wildcard address.
+	if s.OnCoreSettings != nil {
+		s.OnCoreSettings()
+	}
+	s.dnsTunnelPort(w, r, a)
+}
