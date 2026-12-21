@@ -48,9 +48,26 @@ type inbound struct {
 	} `json:"settings"`
 }
 
-// singboxProto: sing-box serves these protocols, on the main server only.
-func singboxProto(p string) bool {
-	return p == "tuic" || p == "shadowtls" || p == "anytls" || p == "naive"
+// mainOnlyProto: sing-box, mihomo or the TrustTunnel endpoint serves these
+// protocols, on the main server only.
+func mainOnlyProto(p string) bool {
+	switch inbounds.Engine(p) {
+	case inbounds.EngineSingbox, inbounds.EngineMihomo, inbounds.EngineTT:
+		return true
+	}
+	return false
+}
+
+// mainOnlyNote says which engine runs a main-server-only protocol.
+func mainOnlyNote(p string) string {
+	if !mainOnlyProto(p) {
+		return ""
+	}
+	e := inbounds.Engine(p)
+	if e == inbounds.EngineTT {
+		e = "TrustTunnel"
+	}
+	return Tf("ℹ️ با %s و فقط روی سرور اصلی اجرا می شود.", e)
 }
 
 // xrayNeed is a feature that needs a minimum Xray-core version.
@@ -74,6 +91,7 @@ var protoNames = []struct{ key, label string }{
 	{"hysteria", "Hysteria2"}, {"tuic", "TUIC"}, {"wireguard", "WireGuard"}, {"amneziawg", "AmneziaWG"},
 	{"mtproto", "MTProto"}, {"masque", "MASQUE"}, {"http", "HTTP"}, {"mixed", "Mixed"}, {"socks", "SOCKS"},
 	{"tunnel", "Tunnel"}, {"tun", "TUN"}, {"shadowtls", "ShadowTLS"}, {"anytls", "AnyTLS"}, {"naive", "NaiveProxy"},
+	{"trusttunnel", "TrustTunnel"}, {"mieru", "Mieru"}, {"shadowquic", "ShadowQUIC"}, {"hysteria1", "Hysteria v1"},
 }
 
 func protoLabel(p string) string {
@@ -298,8 +316,8 @@ func inboundView(r *req, a []string) {
 			t += T("🔀 پرش پورت: خاموش") + "\n"
 		}
 	}
-	if singboxProto(ib.Protocol) {
-		t += T("ℹ️ با sing-box و فقط روی سرور اصلی اجرا می شود.") + "\n"
+	if n := mainOnlyNote(ib.Protocol); n != "" {
+		t += n + "\n"
 	}
 	if sum := advSummary(ib.Advanced); sum != "" {
 		t += T("⚙️ پیشرفته: ") + sum + "\n"
@@ -340,7 +358,7 @@ func inboundView(r *req, a []string) {
 	if advApplies(&ib) {
 		kb = append(kb, []Button{btn(T("⚙️ تنظیمات پیشرفته"), "xv", id)})
 	}
-	if len(ns) > 0 && !singboxProto(ib.Protocol) {
+	if len(ns) > 0 && !mainOnlyProto(ib.Protocol) {
 		kb = append(kb, []Button{btn(T("🖥 محل اجرا"), "ip", id)})
 	}
 	kb = append(kb, []Button{btn(T("🗑 حذف"), "id", id), btn(T("🔄 تازه سازی"), "iv", id)}, nav("il"))

@@ -233,7 +233,8 @@ func randHex(n int) string {
 // portHint is a typical port for the protocol (offered as a button only).
 func portHint(p string) int {
 	switch p {
-	case inbounds.VLESS, inbounds.Trojan, inbounds.Hysteria, inbounds.TUIC, inbounds.Masque, inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive:
+	case inbounds.VLESS, inbounds.Trojan, inbounds.Hysteria, inbounds.TUIC, inbounds.Masque, inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive,
+		inbounds.Hysteria1, inbounds.ShadowQUIC, inbounds.TrustTunnel:
 		return 443
 	case inbounds.WireGuard:
 		return 51820
@@ -496,8 +497,8 @@ func init() {
 			input: func(_ *req, w *wizState, text string) string {
 				return numIn(text, 5, 3600, func(n int) { w.In.Settings.HopInterval = n })
 			}},
-		{key: "cong", title: T("کنترل ازدحام TUIC"),
-			when: func(w *wizState) bool { return w.p() == inbounds.TUIC },
+		{key: "cong", title: T("کنترل ازدحام"),
+			when: func(w *wizState) bool { return w.p() == inbounds.TUIC || w.p() == inbounds.ShadowQUIC },
 			show: func(w *wizState) string { return w.In.Settings.Congestion },
 			opts: func(_ *req, w *wizState) []wopt {
 				return choice(w.In.Settings.Congestion, w.done("cong"), inbounds.TUICCongestions, same, func(w *wizState, s string) { w.In.Settings.Congestion = s })
@@ -543,14 +544,75 @@ func init() {
 				w.In.Settings.Path = text
 				return ""
 			}},
-		{key: "hs", title: T("سرور دست دهی"),
-			when: func(w *wizState) bool { return w.p() == inbounds.ShadowTLS },
+		{key: "obfs1", title: T("رمز obfs (xplus)"),
+			when: func(w *wizState) bool { return w.p() == inbounds.Hysteria1 },
 			hint: func(w *wizState) string {
+				return T("با رمز obfs، بسته های Hysteria v1 شبیه داده تصادفی می شوند. رمز را بفرستید یا بدون obfs را بزنید.")
+			},
+			show: func(w *wizState) string { return dash(w.In.Settings.ObfsPassword) },
+			opts: func(*req, *wizState) []wopt {
+				pw := randHex(8)
+				return []wopt{sugg(T("بدون obfs"), func(w *wizState) { w.In.Settings.ObfsPassword = "" }),
+					sugg(T("🎲 رمز تصادفی"), func(w *wizState) { w.In.Settings.ObfsPassword = pw })}
+			},
+			input: func(_ *req, w *wizState, text string) string { w.In.Settings.ObfsPassword = text; return "" }},
+		{key: "up1", title: T("سرعت آپلود سرور (Mbps)"),
+			when: func(w *wizState) bool { return w.p() == inbounds.Hysteria1 },
+			hint: func(w *wizState) string {
+				return T("Hysteria v1 سرعت واقعی می خواهد: عددی از ۱ تا ۱۰۰۰۰۰ بفرستید.")
+			},
+			show: func(w *wizState) string { return fa(strconv.Itoa(w.In.Settings.UpMbps)) },
+			opts: func(*req, *wizState) []wopt {
+				return []wopt{sugg(T("پیش فرض: ")+fa("100"), func(w *wizState) { w.In.Settings.UpMbps = 100 })}
+			},
+			input: func(_ *req, w *wizState, text string) string {
+				return numIn(text, 1, 100000, func(n int) { w.In.Settings.UpMbps = n })
+			}},
+		{key: "down1", title: T("سرعت دانلود سرور (Mbps)"),
+			when: func(w *wizState) bool { return w.p() == inbounds.Hysteria1 },
+			hint: func(w *wizState) string {
+				return T("Hysteria v1 سرعت واقعی می خواهد: عددی از ۱ تا ۱۰۰۰۰۰ بفرستید.")
+			},
+			show: func(w *wizState) string { return fa(strconv.Itoa(w.In.Settings.DownMbps)) },
+			opts: func(*req, *wizState) []wopt {
+				return []wopt{sugg(T("پیش فرض: ")+fa("100"), func(w *wizState) { w.In.Settings.DownMbps = 100 })}
+			},
+			input: func(_ *req, w *wizState, text string) string {
+				return numIn(text, 1, 100000, func(n int) { w.In.Settings.DownMbps = n })
+			}},
+		{key: "mux", title: T("چند گانه سازی (Mieru)"),
+			when: func(w *wizState) bool { return w.p() == inbounds.Mieru },
+			hint: func(w *wizState) string {
+				return T("مقداری که به کلاینت ها گفته می شود؛ بیشتر یعنی اتصال کمتر. Mieru فقط روی TCP اجرا می شود.")
+			},
+			show: func(w *wizState) string { return muxLabel(w.In.Settings.Multiplexing) },
+			opts: func(_ *req, w *wizState) []wopt {
+				return choice(w.In.Settings.Multiplexing, w.done("mux"), inbounds.MieruMultiplexing, muxLabel, func(w *wizState, s string) { w.In.Settings.Multiplexing = s })
+			}},
+		{key: "ttup", title: T("نسخه HTTP (TrustTunnel)"),
+			when: func(w *wizState) bool { return w.p() == inbounds.TrustTunnel },
+			hint: func(w *wizState) string {
+				return T("HTTP/2 روی TCP و HTTP/3 روی UDP (QUIC) با همان پورت. محدودیت سرعت کاربر روی TrustTunnel اعمال نمی شود.")
+			},
+			show: func(w *wizState) string { return ttUpLabel(w.In.Settings.Upstream) },
+			opts: func(_ *req, w *wizState) []wopt {
+				return choice(w.In.Settings.Upstream, w.done("ttup"), inbounds.TTUpstreams, ttUpLabel, func(w *wizState, s string) { w.In.Settings.Upstream = s })
+			}},
+		{key: "hs", title: T("سرور دست دهی"),
+			when: func(w *wizState) bool { return w.p() == inbounds.ShadowTLS || w.p() == inbounds.ShadowQUIC },
+			hint: func(w *wizState) string {
+				if w.p() == inbounds.ShadowQUIC {
+					return T("دامنه یک سایت واقعی با HTTP/3 (QUIC) که ناظر ها می بینند را بفرستید.")
+				}
 				return T("دامنه یک سایت واقعی با TLS 1.3 که ناظر ها می بینند را بفرستید.")
 			},
 			show: func(w *wizState) string { return w.In.Settings.HandshakeServer },
-			opts: func(*req, *wizState) []wopt {
-				return []wopt{sugg(T("پیش فرض: ")+"www.microsoft.com", func(w *wizState) { w.In.Settings.HandshakeServer = "www.microsoft.com" })}
+			opts: func(_ *req, w *wizState) []wopt {
+				d := "www.microsoft.com"
+				if w.p() == inbounds.ShadowQUIC {
+					d = "www.cloudflare.com"
+				}
+				return []wopt{sugg(T("پیش فرض: ")+d, func(w *wizState) { w.In.Settings.HandshakeServer = d })}
 			},
 			input: func(_ *req, w *wizState, text string) string {
 				if strings.ContainsAny(text, " /:") {
@@ -560,7 +622,7 @@ func init() {
 				return ""
 			}},
 		{key: "hsp", title: T("پورت سرور دست دهی"),
-			when: func(w *wizState) bool { return w.p() == inbounds.ShadowTLS },
+			when: func(w *wizState) bool { return w.p() == inbounds.ShadowTLS || w.p() == inbounds.ShadowQUIC },
 			show: func(w *wizState) string { return fa(strconv.Itoa(w.In.Settings.HandshakePort)) },
 			hint: func(w *wizState) string { return T("پورت را بفرستید (۱ تا ۶۵۵۳۵).") },
 			opts: func(*req, *wizState) []wopt {
@@ -941,7 +1003,7 @@ func init() {
 			}},
 		{key: "fp", title: T("اثر انگشت کلاینت (fingerprint)"), edit: true,
 			when: func(w *wizState) bool {
-				return w.isTLS() && (w.v2() || (inbounds.TLSRequired(w.p()) && w.p() != inbounds.AnyTLS && w.p() != inbounds.Naive))
+				return w.isTLS() && (w.v2() || (inbounds.TLSRequired(w.p()) && w.p() != inbounds.AnyTLS && w.p() != inbounds.Naive && w.p() != inbounds.TrustTunnel))
 			},
 			show: func(w *wizState) string { return w.tls().Fingerprint },
 			opts: func(_ *req, w *wizState) []wopt {
@@ -1426,8 +1488,8 @@ func wizReview(r *req, w *wizState, warn string) {
 		t += "• " + esc(f.title) + ": " + code(val) + "\n"
 		bs = append(bs, btn("✏️ "+cut(f.title, 22), "wzj", f.key))
 	}
-	if inbounds.IsSingbox(w.p()) {
-		t += T("ℹ️ با sing-box و فقط روی سرور اصلی اجرا می شود.") + "\n"
+	if n := mainOnlyNote(w.p()); n != "" {
+		t += n + "\n"
 	}
 	if warn != "" {
 		t += "\n" + warn
@@ -1650,4 +1712,25 @@ func wizFinish(r *req, _ []string) {
 	}
 	r.st.draft = map[string]string{}
 	inboundView(r, []string{strconv.FormatInt(out.ID, 10)})
+}
+
+// muxLabel: MULTIPLEXING_LOW -> low.
+func muxLabel(s string) string {
+	if s == "" {
+		return "—"
+	}
+	return strings.ToLower(strings.TrimPrefix(s, "MULTIPLEXING_"))
+}
+
+// ttUpLabel names a TrustTunnel HTTP version choice.
+func ttUpLabel(s string) string {
+	switch s {
+	case "http2":
+		return "HTTP/2 (TCP)"
+	case "http3":
+		return "HTTP/3 (UDP)"
+	case "both":
+		return T("هر دو")
+	}
+	return "—"
 }

@@ -319,6 +319,35 @@ func TestInboundWizardAllCombinations(t *testing.T) {
 				}
 				return ""
 			}},
+		wizCase{proto: "hysteria1", answers: map[string]string{"port": next(), "obfs1": "=xplus-pass", "up1": "=50", "down1": "=150", "cert": "خودامضای خودکار"},
+			check: func(v inbounds.View) string {
+				s := v.Settings
+				if s.ObfsPassword != "xplus-pass" || s.UpMbps != 50 || s.DownMbps != 150 || v.Network != "udp" || v.TLS == nil || v.TLS.CertID == nil || len(v.TLS.ALPN) != 1 || v.TLS.ALPN[0] != "hysteria" {
+					return fmt.Sprintf("%+v %+v", s, v.TLS)
+				}
+				return ""
+			}},
+		wizCase{proto: "mieru", answers: map[string]string{"port": next(), "mux": "high"},
+			check: func(v inbounds.View) string {
+				if v.Settings.Multiplexing != "MULTIPLEXING_HIGH" || v.TLS != nil {
+					return fmt.Sprintf("%+v", v.Settings)
+				}
+				return ""
+			}},
+		wizCase{proto: "shadowquic", answers: map[string]string{"port": next(), "hs": "=www.google.com", "hsp": "=443", "cong": "cubic"},
+			check: func(v inbounds.View) string {
+				if v.Settings.HandshakeServer != "www.google.com" || v.Settings.HandshakePort != 443 || v.Settings.Congestion != "cubic" || v.Network != "udp" {
+					return fmt.Sprintf("%+v", v.Settings)
+				}
+				return ""
+			}},
+		wizCase{proto: "trusttunnel", answers: map[string]string{"port": next(), "ttup": "HTTP/2", "cert": "خودامضای خودکار", "sni": "=tt.example.com"},
+			check: func(v inbounds.View) string {
+				if v.Settings.Upstream != "http2" || v.TLS == nil || v.TLS.CertID == nil || v.TLS.SNI != "tt.example.com" {
+					return fmt.Sprintf("%+v %+v", v.Settings, v.TLS)
+				}
+				return ""
+			}},
 		wizCase{proto: "http", answers: map[string]string{"port": next(), "sec": "HTTP ("}, check: func(v inbounds.View) string {
 			if v.Security != "none" {
 				return v.Security
@@ -396,7 +425,7 @@ func TestInboundWizardAllCombinations(t *testing.T) {
 	}
 	// Every question of a new inbound was asked at least once.
 	for _, k := range []string{"remark", "port", "listen", "net", "path", "host", "xmode", "svc", "gmode", "ssm", "obfs", "up", "down", "hop", "hopi", "cong",
-		"pool", "mmtu", "mpath", "hs", "hsp", "stm", "pad", "wgaddr", "dns", "wgmtu", "ka", "wgkey", "awg", "tunname", "tunmtu", "gw", "routes", "udp", "auth",
+		"pool", "mmtu", "mpath", "hs", "hsp", "stm", "pad", "obfs1", "up1", "down1", "mux", "ttup", "wgaddr", "dns", "wgmtu", "ka", "wgkey", "awg", "tunname", "tunmtu", "gw", "routes", "udp", "auth",
 		"taddr", "tnet", "ftls", "sec", "cert", "selfdom", "sni", "fp", "alpn", "insecure", "dest", "sn", "sid", "rfp", "spx", "enc", "eauth", "emode", "ertt", "eticket", "flow", "sniff", "addr"} {
 		if !seen[k] {
 			t.Errorf("question %s never asked", k)
