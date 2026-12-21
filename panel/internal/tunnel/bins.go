@@ -52,24 +52,23 @@ var Tools = map[string]Tool{
 		"arm64": {URL: "https://github.com/go-gost/gost/releases/download/v3.3.3/gost_3.3.3_linux_arm64.tar.gz", SHA256: "4c704c92df6eeea8a3b08d0de4fd3c44343095a20136b3b6cf334f98d2f174ab"},
 	}},
 	// frp: both programs come from one archive (frp_sha256_checksums.txt).
-	"frps": {Name: "frps", Version: "v0.72.0", Bin: "frps", Assets: frpAssets},
-	"frpc": {Name: "frpc", Version: "v0.72.0", Bin: "frpc", Assets: frpAssets},
-	// Chisel: a gzipped binary (chisel_1.12.0_checksums.txt; 1.13.0 is a
-	// pre-release).
-	"chisel": {Name: "chisel", Version: "v1.12.0", Bin: "chisel", Assets: map[string]Asset{
-		"amd64": {URL: "https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_linux_amd64.gz", SHA256: "f3f180f1d93aa72cce4e6386f98cc06569a0146fbd65eb4423cf83e6434bcfe6"},
-		"arm64": {URL: "https://github.com/jpillora/chisel/releases/download/v1.12.0/chisel_1.12.0_linux_arm64.gz", SHA256: "2ec6152cd2c74fe0146d4d79e4e7aa174521368c56e433d55e023a92ea404ec3"},
+	"frps": {Name: "frps", Version: "v0.72.1", Bin: "frps", Assets: frpAssets},
+	"frpc": {Name: "frpc", Version: "v0.72.1", Bin: "frpc", Assets: frpAssets},
+	// Chisel: a gzipped binary (chisel_1.13.1_checksums.txt).
+	"chisel": {Name: "chisel", Version: "v1.13.1", Bin: "chisel", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/jpillora/chisel/releases/download/v1.13.1/chisel_1.13.1_linux_amd64.gz", SHA256: "7bf37f8e577d702eecf8c479d56a8aef14f75a34e46d0c91f5072dca47be4c61"},
+		"arm64": {URL: "https://github.com/jpillora/chisel/releases/download/v1.13.1/chisel_1.13.1_linux_arm64.gz", SHA256: "6b820301588e7ba20929d9305a687cd8a960ba6fd087dcdf4c9616d2c995bc6b"},
 	}},
-	// Hysteria 2: the bare binary (hashes.txt of app/v2.14.0).
-	"hysteria": {Name: "hysteria", Version: "v2.14.0", Bin: "hysteria", Assets: map[string]Asset{
-		"amd64": {URL: "https://github.com/apernet/hysteria/releases/download/app/v2.14.0/hysteria-linux-amd64", SHA256: "fc25edff9948708cb00a4ff01f3bccde677660aca050133bb1ad46c6860362d2"},
-		"arm64": {URL: "https://github.com/apernet/hysteria/releases/download/app/v2.14.0/hysteria-linux-arm64", SHA256: "e7c52241299fe85aba11e9d36e85d8d88ddbb5799ac0e33d272219d20e313bab"},
+	// Hysteria 2: the bare binary (hashes.txt of app/v2.14.1).
+	"hysteria": {Name: "hysteria", Version: "v2.14.1", Bin: "hysteria", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/apernet/hysteria/releases/download/app/v2.14.1/hysteria-linux-amd64", SHA256: "365d2ad2c8c3c5318930ed85f9ed2c204154af4159da327d44253f66fc200115"},
+		"arm64": {URL: "https://github.com/apernet/hysteria/releases/download/app/v2.14.1/hysteria-linux-arm64", SHA256: "01dc94b66fbe0b59e8ccfcc9884bf86436f705aa85d5ad91b41e4392edc2ac18"},
 	}},
 	// sing-box for TUIC (the version the panel's inbounds use; checksums
 	// are GitHub's asset digests).
-	"sing-box": {Name: "sing-box", Version: "v1.14.4", Bin: "sing-box", Assets: map[string]Asset{
-		"amd64": {URL: "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz", SHA256: "699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0f7c24968"},
-		"arm64": {URL: "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64.tar.gz", SHA256: "436441f76ee2f7fe21b5b2d426d3cb261a480455a704865789ad533e4273ec26"},
+	"sing-box": {Name: "sing-box", Version: "v1.14.10", Bin: "sing-box", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-linux-amd64.tar.gz", SHA256: "735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef"},
+		"arm64": {URL: "https://github.com/SagerNet/sing-box/releases/download/v1.14.10/sing-box-1.14.10-linux-arm64.tar.gz", SHA256: "93eb704158172adbc85b44670a3dc547db43efd4613a99400e84fdc079de7578"},
 	}},
 	// mihomo serves the Mieru and ShadowQUIC inbounds (a gzipped binary;
 	// GitHub's asset digests; "compatible" runs on every x86-64 CPU).
@@ -106,8 +105,8 @@ var Tools = map[string]Tool{
 }
 
 var frpAssets = map[string]Asset{
-	"amd64": {URL: "https://github.com/fatedier/frp/releases/download/v0.72.0/frp_0.72.0_linux_amd64.tar.gz", SHA256: "daf719b32ca2778770bb92955e231a07414d754378b9af328aa2642862479804"},
-	"arm64": {URL: "https://github.com/fatedier/frp/releases/download/v0.72.0/frp_0.72.0_linux_arm64.tar.gz", SHA256: "02180b857480302fd934e9ddbd50fe2f73229f99062f88756abc6de9df5e95cf"},
+	"amd64": {URL: "https://github.com/fatedier/frp/releases/download/v0.72.1/frp_0.72.1_linux_amd64.tar.gz", SHA256: "2cd1ea94ad059d457d52a74a5346fa7807ed196187405e834f5547df20ee4394"},
+	"arm64": {URL: "https://github.com/fatedier/frp/releases/download/v0.72.1/frp_0.72.1_linux_arm64.tar.gz", SHA256: "3e871c34999cc25a20078fe3ccd3e58c6bdd339abe7a07320c5431cb08f0ce2d"},
 }
 
 // ProtocolTools are the downloaded tools each protocol runs (Xray reverse

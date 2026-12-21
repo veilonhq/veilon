@@ -343,7 +343,7 @@ function recount() {
 recount();
 
 function coresInfo() {
-  const versions: Record<string, string> = { xray: xrayVersion, 'sing-box': '1.14.4', mtg: '1.15.0', amneziawg: '0.2.15' };
+  const versions: Record<string, string> = { xray: xrayVersion, 'sing-box': '1.14.10', mtg: '1.15.0', amneziawg: '0.2.15' };
   return (['xray', 'sing-box', 'mtg', 'amneziawg'] as const).map((name) => {
     const ibs = inbounds.filter((i) => i.enabled && engineOf(i.protocol) === name);
     const enabled = name === 'xray' || ibs.length > 0;

@@ -23,7 +23,7 @@ import (
 )
 
 // SingboxVersion is the sing-box release Veilon is tested with.
-const SingboxVersion = "1.14.4"
+const SingboxVersion = "1.14.10"
 
 // Options configures an engine.
 type Options struct {
@@ -364,19 +364,24 @@ func NewSingbox(opt Options) *Singbox {
 
 func (e *Singbox) ensure(ctx context.Context) error {
 	if _, err := os.Stat(e.opt.BinPath); err == nil {
-		return nil
-	}
-	if !e.opt.AutoDownload {
+		if !e.stale() {
+			return nil
+		}
+	} else if !e.opt.AutoDownload {
 		return fmt.Errorf("sing-box binary not found at %s (auto-download disabled)", e.opt.BinPath)
 	}
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("unsupported OS %s", runtime.GOOS)
 	}
+	ver := strings.TrimPrefix(e.opt.Version, "v")
+	if ver == SingboxVersion {
+		// The pinned release: SHA-256 checked (tunnel.Tools).
+		return installPinned(ctx, e.opt, "sing-box")
+	}
 	arch, err := goArchName(runtime.GOARCH)
 	if err != nil {
 		return err
 	}
-	ver := strings.TrimPrefix(e.opt.Version, "v")
 	if ver == "" || ver == "latest" {
 		tag, err := ResolveLatest(ctx, "SagerNet/sing-box")
 		if err != nil {
@@ -386,6 +391,32 @@ func (e *Singbox) ensure(ctx context.Context) error {
 	}
 	url := fmt.Sprintf("https://github.com/SagerNet/sing-box/releases/download/v%s/sing-box-%s-linux-%s.tar.gz", ver, ver, arch)
 	return downloadTarBinary(ctx, url, "", "sing-box", e.opt.BinPath)
+}
+
+// stale reports whether the installed sing-box should be replaced: the
+// panel downloaded it itself (it sits in the data dir), a fixed release
+// is configured and the binary reports another version. So an update of
+// Veilon brings the sing-box release it was tested with.
+func (e *Singbox) stale() bool {
+	want := strings.TrimPrefix(e.opt.Version, "v")
+	if !e.opt.AutoDownload || want == "" || want == "latest" || !inDir(e.opt.DataDir, e.opt.BinPath) {
+		return false
+	}
+	have := binVersion(e.opt.BinPath, "version", 2)
+	if have == want {
+		return false
+	}
+	slog.Info("sing-box upgrade", "from", have, "to", want)
+	return true
+}
+
+// inDir reports whether path lies inside dir.
+func inDir(dir, path string) bool {
+	if dir == "" {
+		return false
+	}
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 // counter turns cumulative counters into deltas, resetting when the

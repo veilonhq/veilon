@@ -151,6 +151,12 @@ func ensurePinned(ctx context.Context, opt Options, tool string) error {
 	if !opt.AutoDownload {
 		return fmt.Errorf("%s binary not found at %s (auto-download disabled)", tool, opt.BinPath)
 	}
+	return installPinned(ctx, opt, tool)
+}
+
+// installPinned downloads a pinned tool (SHA-256 checked) and puts it at
+// opt.BinPath, replacing what is there.
+func installPinned(ctx context.Context, opt Options, tool string) error {
 	if runtime.GOOS != "linux" {
 		return fmt.Errorf("unsupported OS %s", runtime.GOOS)
 	}

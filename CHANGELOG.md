@@ -18,6 +18,7 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 - **خاموش کردن شنونده محلی systemd-resolved روی سرور واقعی:** پنل نصب شده با کاربر `veilon` و `/etc` فقط خواندنی اجرا می شود و دکمه خاموش کردن شنونده خطای read-only می داد. حالا پنل دستور `sudo veilon dns-stub off` (و `on` برای برگرداندن) را با دکمه کپی نشان می دهد و API کد `409 needs_root` می دهد؛ دستور تازه `veilon dns-stub off|on|status`. برگرداندن شنونده اگر نام یابی سرور از کار بیفتد، آن را دوباره خاموش می کند.
 - **محدودیت های هر پروتکل تازه در پنل:** هنگام انتخاب پروتکل، در گام بازبینی، روی کارت ورودی (دکمه «محدودیت ها») و در ربات تلگرام، محدودیت های TrustTunnel، Mieru، ShadowQUIC، Hysteria v1 و تونل های DNS کوتاه و روشن نوشته می شوند.
 - API تازه: `/dns-tunnel/records`، `/dns-tunnel/check`، `/dns-tunnel/port` و `/dns-tunnel/stub`. تغییری در پایگاه داده نیست (فیلد های تازه `domain`، `ns_host`، `record_type` و `resolvers` در تنظیمات ورودی).
+- **به روز رسانی هسته ها:** sing-box نسخه 1.14.10 (برای TUIC، ShadowTLS، AnyTLS، Naive، Hysteria v1 و تونل TUIC)، Hysteria نسخه 2.14.1، frp نسخه 0.72.1 و Chisel نسخه 1.13.1 (اولین نسخه پایدار 1.13) برای تونل ها؛ همه با sha256 بررسی می شوند. sing-box ای که پنل خودش دانلود کرده بود هنگام به روز رسانی Veilon با نسخه تازه جایگزین می شود (مگر `VEILON_SINGBOX_VERSION=latest` یا فایل اجرایی جدا).
 
 ### English
 
@@ -33,6 +34,7 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 - **Switching off systemd-resolved's stub on a real server:** an installed panel runs as the `veilon` user with a read-only `/etc`, so the switch-off button failed with a read-only error. The panel now shows `sudo veilon dns-stub off` (and `on` to undo) with a copy button and the API answers `409 needs_root`; new command `veilon dns-stub off|on|status`. Turning the stub back on switches it off again if the server stops resolving names.
 - **Each new protocol's limits in the panel:** when you pick the protocol, on the review step, on the inbound card (the "Limits" button) and in the Telegram bot, the limits of TrustTunnel, Mieru, ShadowQUIC, Hysteria v1 and the DNS tunnels are listed in short, plain words.
 - New API: `/dns-tunnel/records`, `/dns-tunnel/check`, `/dns-tunnel/port` and `/dns-tunnel/stub`. No database change (new inbound settings fields `domain`, `ns_host`, `record_type` and `resolvers`).
+- **Core updates:** sing-box 1.14.10 (TUIC, ShadowTLS, AnyTLS, Naive, Hysteria v1 and the TUIC tunnel), Hysteria 2.14.1, frp 0.72.1 and Chisel 1.13.1 (the first stable 1.13) for tunnels; all sha256 checked. A sing-box the panel downloaded itself is replaced by the new release when Veilon is updated (not with `VEILON_SINGBOX_VERSION=latest` or your own binary).
 
 ## v0.3.19 (2026-12-12)
 

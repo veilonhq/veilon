@@ -107,7 +107,7 @@ VLESSEnc = { enabled: bool, auth: "x25519"|"mlkem768", mode: "native"|"xorpub"|"
   rtt: "0rtt"|"1rtt", ticket_seconds, private_key,
   public_key /* read-only */, encryption /* read-only client string, "" while off */ }
 ```
-Engines: Xray-core serves vless, vmess, trojan, shadowsocks, hysteria (Hysteria 2), wireguard, http, mixed, socks, tunnel, tun and masque; sing-box serves tuic, shadowtls, anytls and naive (main server only); mtg-multi serves mtproto (one process per inbound); the built-in AmneziaWG sidecar (`veilon awg-run`, amneziawg-go) serves amneziawg. sing-box and mtg-multi are downloaded from their official GitHub releases into the data dir on first use (`VEILON_SINGBOX_VERSION`, default `1.14.4`; `VEILON_MTG_VERSION`, default `1.15.0`; `latest` is allowed).
+Engines: Xray-core serves vless, vmess, trojan, shadowsocks, hysteria (Hysteria 2), wireguard, http, mixed, socks, tunnel, tun and masque; sing-box serves tuic, shadowtls, anytls and naive (main server only); mtg-multi serves mtproto (one process per inbound); the built-in AmneziaWG sidecar (`veilon awg-run`, amneziawg-go) serves amneziawg. sing-box and mtg-multi are downloaded from their official GitHub releases into the data dir on first use (`VEILON_SINGBOX_VERSION`, default `1.14.10`; `VEILON_MTG_VERSION`, default `1.15.0`; `latest` is allowed).
 
 - `GET /inbounds` → `[Inbound]`, `POST /inbounds` → `201` Inbound, `GET|PATCH|DELETE /inbounds/{id}`
   - PATCH merges the body onto the stored inbound field by field (nested `tls`/`reality`/`transport`/`settings` objects merge too; `null` clears `tls`/`reality`).

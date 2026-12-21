@@ -26,7 +26,7 @@ A tunnel connects two servers (the main server or any node): clients connect to 
 | udp2raw | faketcp, udp, icmp (GOST KCP inside udp2raw, AES) | TCP and UDP |
 | SSH | ssh (built into Veilon, nothing to download) | TCP |
 
-Tool versions are pinned and checked by sha256 (Backhaul v0.7.2, Rathole v0.5.0, GOST v3.3.3, frp v0.72.0, Chisel v1.12.0, Hysteria v2.14.0, sing-box v1.14.4, udp2raw 20261129.0). Xray reverse uses the server's own Xray (VLESS reverse). GOST forward and Xray "none" are unencrypted.
+Tool versions are pinned and checked by sha256 (Backhaul v0.7.2, Rathole v0.5.0, GOST v3.3.3, frp v0.72.1, Chisel v1.13.1, Hysteria v2.14.1, sing-box v1.14.10, udp2raw 20261129.0). Xray reverse uses the server's own Xray (VLESS reverse). GOST forward and Xray "none" are unencrypted.
 
 Which side listens: Backhaul, Rathole, Xray reverse and frp listen on the entry server and the exit dials in (handy when the exit cannot accept connections). GOST relay, Chisel, Hysteria 2, TUIC, kcptun, udp2raw and SSH listen on the exit server and the entry dials out.
 

@@ -27,7 +27,7 @@ type Config struct {
 	XrayAutoDownload bool
 	XrayVersion      string // "latest" or a tag such as v25.1.30
 	SingboxBin       string
-	SingboxVersion   string // release such as 1.14.4, or "latest"
+	SingboxVersion   string // release such as 1.14.10, or "latest"
 	MTGBin           string
 	MTGVersion       string // mtg-multi release, or "latest"
 	// MihomoBin and TrustTunnelBin: pinned releases (Mieru/ShadowQUIC and
@@ -111,7 +111,7 @@ func Load() (*Config, error) {
 	c.XrayAutoDownload = parseBool(get("VEILON_XRAY_AUTO_DOWNLOAD", "true"))
 	c.XrayVersion = get("VEILON_XRAY_VERSION", "latest")
 	c.SingboxBin = get("VEILON_SINGBOX_BIN", filepath.Join(c.DataDir, "sing-box", "sing-box"))
-	c.SingboxVersion = get("VEILON_SINGBOX_VERSION", "1.14.4")
+	c.SingboxVersion = get("VEILON_SINGBOX_VERSION", "1.14.10")
 	c.MTGBin = get("VEILON_MTG_BIN", filepath.Join(c.DataDir, "mtg", "mtg-multi"))
 	c.MTGVersion = get("VEILON_MTG_VERSION", "1.15.0")
 	c.MihomoBin = get("VEILON_MIHOMO_BIN", filepath.Join(c.DataDir, "mihomo", "mihomo"))

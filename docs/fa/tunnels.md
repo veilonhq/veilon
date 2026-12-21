@@ -26,7 +26,7 @@
 | udp2raw | faketcp، udp، icmp (KCP گاست داخل udp2raw با AES) | TCP و UDP |
 | SSH | ssh (داخل خود Veilon، بدون دانلود) | TCP |
 
-نسخه ابزار ها ثابت است و با sha256 بررسی می شود (Backhaul v0.7.2، Rathole v0.5.0، GOST v3.3.3، frp v0.72.0، Chisel v1.12.0، Hysteria v2.14.0، sing-box v1.14.4، udp2raw 20261129.0). Xray reverse از همان Xray سرور استفاده می کند. حالت های forward در GOST و none در Xray رمزگذاری ندارند.
+نسخه ابزار ها ثابت است و با sha256 بررسی می شود (Backhaul v0.7.2، Rathole v0.5.0، GOST v3.3.3، frp v0.72.1، Chisel v1.13.1، Hysteria v2.14.1، sing-box v1.14.10، udp2raw 20261129.0). Xray reverse از همان Xray سرور استفاده می کند. حالت های forward در GOST و none در Xray رمزگذاری ندارند.
 
 کدام سر گوش می دهد: Backhaul، Rathole، Xray reverse و frp روی سرور ورودی گوش می دهند و سرور خروجی به آن وصل می شود (وقتی سرور خروجی نمی تواند اتصال ورودی بگیرد به درد می خورد). رله GOST، Chisel، Hysteria 2، TUIC، kcptun، udp2raw و SSH روی سرور خروجی گوش می دهند و سرور ورودی به آن وصل می شود.
 
