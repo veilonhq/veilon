@@ -2,6 +2,24 @@
 
 Each release's notes, Persian first. Older releases: https://github.com/veilonhq/veilon/releases
 
+## Unreleased
+
+### فارسی
+
+- **چهار پروتکل تازه روی سرور اصلی:** Mieru (روی TCP، با mihomo)، TrustTunnel (با سرور رسمی TrustTunnel نسخه 1.3.1، روی HTTP/2، HTTP/3 یا هر دو، لینک `tt://` برای برنامه های TrustTunnel)، ShadowQUIC (QUIC با دست دهی یک سایت واقعی HTTP/3، بدون گواهی، فقط اشتراک Clash) و Hysteria v1 (با sing-box، لینک `hysteria://`). ترافیک هر کاربر از پل Xray می گذرد، پس شمارش ترافیک، قانون های مسیریابی، گزارش IP، محدودیت IP و IP های مسدود مثل بقیه کار می کنند. در فرم وب و ربات تلگرام. [راهنما](docs/fa/more-protocols.md)
+- موتور های تازه (mihomo v1.19.35 و سرور TrustTunnel v1.3.1) اولین بار که لازم شوند با بررسی checksum دانلود می شوند.
+- گواهی های خود امضای خودکار تازه به عنوان CA خودشان ساخته می شوند تا برنامه های TrustTunnel آن ها را بپذیرند؛ لینک پروتکل های دیگر تغییری نمی کند و گواهی های موجود دست نمی خورند.
+- محدودیت ها: محدودیت سرعت کاربر روی TrustTunnel اعمال نمی شود؛ Mieru فعلا فقط TCP است.
+- تغییری در پایگاه داده نیست (فیلد های تازه `multiplexing` و `upstream` در تنظیمات ورودی).
+
+### English
+
+- **Four new protocols on the main server:** Mieru (TCP, with mihomo), TrustTunnel (with the official TrustTunnel endpoint 1.3.1, over HTTP/2, HTTP/3 or both, `tt://` links for the TrustTunnel apps), ShadowQUIC (QUIC that borrows a real HTTP/3 site's handshake, no certificate, Clash subscription only) and Hysteria v1 (with sing-box, `hysteria://` links). Each user's traffic goes through Xray's bridge, so traffic counting, routing rules, the IP log, IP limits and blocked IPs work like on the others. In the web form and the Telegram bot. [Guide](docs/en/more-protocols.md)
+- The new engines (mihomo v1.19.35 and the TrustTunnel endpoint v1.3.1) are downloaded with a checksum check the first time they are needed.
+- New automatic self-signed certificates are made as their own CA so the TrustTunnel apps accept them; other protocols' links are unchanged and existing certificates are left alone.
+- Limits: per-user speed limits do not apply to TrustTunnel; Mieru is TCP only for now.
+- No database change (new inbound settings fields `multiplexing` and `upstream`).
+
 ## v0.3.19 (2026-12-12)
 
 ### فارسی

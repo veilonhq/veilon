@@ -92,7 +92,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/veilonhq/veilon/main/installer
 
 ## امکانات
 
-- 🧩 **پروتکل ها:** VLESS، VMess، Trojan، Shadowsocks (شامل 2022)، Hysteria2 (با پرش پورت)، TUIC، ShadowTLS، AnyTLS، NaiveProxy، WireGuard، AmneziaWG، HTTP، Mixed (HTTP + SOCKS)، SOCKS، Tunnel، TUN، MTProto و MASQUE
+- 🧩 **پروتکل ها:** VLESS، VMess، Trojan، Shadowsocks (شامل 2022)، Hysteria2 (با پرش پورت)، Hysteria v1، TUIC، ShadowTLS، AnyTLS، NaiveProxy، TrustTunnel، Mieru، ShadowQUIC، WireGuard، AmneziaWG، HTTP، Mixed (HTTP + SOCKS)، SOCKS، Tunnel، TUN، MTProto و MASQUE
 - 🛡️ **امنیت اتصال:** Reality و TLS، انتقال TCP، WebSocket، gRPC، HTTPUpgrade و XHTTP
 - 🔒 **گواهی رایگان Let's Encrypt:** برای دامنه (۹۰ روزه) یا مستقیم برای IP سرور (کوتاه مدت)، با تمدید خودکار
 - 👥 **مدیریت کاربران:** سقف حجم، تاریخ انقضا، شروع انقضا از اولین اتصال، ریست دوره ای حجم (روزانه، هفتگی، ماهانه)، وضعیت آنلاین و آخرین اتصال، عملیات گروهی
@@ -119,8 +119,8 @@ bash <(curl -Ls https://raw.githubusercontent.com/veilonhq/veilon/main/installer
 | گروه | پروتکل ها | کاربرد |
 | --- | --- | --- |
 | 🛡️ **پراکسی** | VLESS، VMess، Trojan، Shadowsocks (شامل 2022) | پروتکل های پایه با TLS یا Reality |
-| 🎭 **استتار TLS** | ShadowTLS، AnyTLS، NaiveProxy | شبیه ترافیک عادی HTTPS (با sing-box، روی سرور اصلی) |
-| ⚡ **UDP و QUIC** | Hysteria2، TUIC، MASQUE | سریع روی شبکه های پرتلفات |
+| 🎭 **استتار** | ShadowTLS، AnyTLS، NaiveProxy، TrustTunnel، Mieru | شبیه ترافیک عادی HTTPS یا تصادفی (روی سرور اصلی) |
+| ⚡ **UDP و QUIC** | Hysteria2، TUIC، MASQUE، ShadowQUIC، Hysteria v1 | سریع روی شبکه های پرتلفات |
 | 🌐 **VPN** | WireGuard، AmneziaWG، TUN | تونل کامل لایه شبکه |
 | 🔧 **ابزاری** | HTTP، Mixed (HTTP + SOCKS)، SOCKS، Tunnel، MTProto | پراکسی ساده، پورت فوروارد و تلگرام |
 
@@ -382,6 +382,7 @@ veilon cert list
 - **رمزگذاری VLESS:** لایه رمزگذاری پساکوانتومی خود VLESS (X25519 یا ML-KEM-768، حالت native، xorpub یا random، 0-RTT یا 1-RTT) در فرم ورودی VLESS، با ساخت کلید در پنل، روی سرور اصلی و نودها. [راهنما](docs/fa/vless-encryption.md)
 - **تنظیمات پیشرفته ورودی:** فال بک، ECH و نسخه ها و cipher های TLS، ML-DSA-65 در Reality، PROXY protocol و سوکت، تنظیمات اضافه XHTTP (padding، xmux، دانلود از CDN)، انتقال mKCP، Hysteria 2 (کنترل ازدحام و masquerade)، ماسک های fragment و noise، پروکسی معکوس VLESS (پل) و جزئیات شنود، در بخش بسته **تنظیمات پیشرفته** فرم ورودی. [راهنما](docs/fa/xray-advanced.md)
 - **ShadowTLS، AnyTLS، NaiveProxy و پرش پورت:** سه پروتکل استتار TLS با sing-box روی سرور اصلی (NaiveProxy به گواهی یک CA واقعی نیاز دارد)، و پرش پورت Hysteria 2 روی سرور اصلی و نودها با nftables؛ بازه UDP را در فایروال سرویس دهنده ابری هم باز کنید. [راهنما](docs/fa/singbox-protocols.md)
+- **Mieru، TrustTunnel، ShadowQUIC و Hysteria v1:** چهار پروتکل دیگر روی سرور اصلی: Mieru (TCP) و ShadowQUIC با mihomo، TrustTunnel با سرور رسمی خودش (HTTP/2 و HTTP/3، لینک `tt://`) و Hysteria v1 با sing-box؛ شمارش ترافیک، محدودیت IP و IP های مسدود مثل بقیه. [راهنما](docs/fa/more-protocols.md)
   - **محل اجرا:** در فرم هر ورودی گزینه **محل اجرا** را می بینید: سرور اصلی یا یک یا چند نود. ورودی ای که روی نود است فقط روی همان نودها اجرا می شود و لینک کاربران به آدرس نود اشاره می کند. ورودی هایی که در نسخه های قبل به نود داده شده بودند روی سرور اصلی هم اجرا می مانند تا کاربران قطع نشوند (گزینه **روی سرور اصلی هم اجرا شود**).
   - **محدودیت IP روی همه سرورها:** IP های هر کاربر روی سرور اصلی و همه نودها با هم شمرده می شوند و IP های اضافه روی همه سرورها مسدود می شوند. برای این کار نودها باید برنامه نود را به روز کنند (در صفحه نودها **دستور نصب تازه** را بزنید و روی سرور نود اجرا کنید).
   - **ترافیک به تفکیک سرور:** داشبورد و صفحه نودها سهم هر سرور از ترافیک کاربران را نشان می دهند.
@@ -583,7 +584,7 @@ bash <(curl -Ls https://raw.githubusercontent.com/veilonhq/veilon/main/installer
 
 ## Features
 
-- 🧩 **Protocols:** VLESS, VMess, Trojan, Shadowsocks (incl. 2022), Hysteria2 (with port hopping), TUIC, ShadowTLS, AnyTLS, NaiveProxy, WireGuard, AmneziaWG, HTTP, Mixed (HTTP + SOCKS), SOCKS, Tunnel, TUN, MTProto and MASQUE
+- 🧩 **Protocols:** VLESS, VMess, Trojan, Shadowsocks (incl. 2022), Hysteria2 (with port hopping), Hysteria v1, TUIC, ShadowTLS, AnyTLS, NaiveProxy, TrustTunnel, Mieru, ShadowQUIC, WireGuard, AmneziaWG, HTTP, Mixed (HTTP + SOCKS), SOCKS, Tunnel, TUN, MTProto and MASQUE
 - 🛡️ **Security and transports:** Reality and TLS; TCP, WebSocket, gRPC, HTTPUpgrade and XHTTP
 - 🔒 **Free Let's Encrypt certificates:** For a domain (90 days) or directly for the server IP (short-lived), renewed automatically
 - 👥 **Users:** Data cap, expiry, expiry starting at first connection, periodic data reset (daily, weekly, monthly), online status and last connection, bulk actions
@@ -610,8 +611,8 @@ bash <(curl -Ls https://raw.githubusercontent.com/veilonhq/veilon/main/installer
 | Group | Protocols | Use |
 | --- | --- | --- |
 | 🛡️ **Proxies** | VLESS, VMess, Trojan, Shadowsocks (incl. 2022) | Core protocols with TLS or Reality |
-| 🎭 **TLS camouflage** | ShadowTLS, AnyTLS, NaiveProxy | Look like normal HTTPS (sing-box, main server) |
-| ⚡ **UDP / QUIC** | Hysteria2, TUIC, MASQUE | Fast on lossy networks |
+| 🎭 **Camouflage** | ShadowTLS, AnyTLS, NaiveProxy, TrustTunnel, Mieru | Look like normal HTTPS or random traffic (main server) |
+| ⚡ **UDP / QUIC** | Hysteria2, TUIC, MASQUE, ShadowQUIC, Hysteria v1 | Fast on lossy networks |
 | 🌐 **VPN** | WireGuard, AmneziaWG, TUN | Full network-layer tunnels |
 | 🔧 **Utility** | HTTP, Mixed (HTTP + SOCKS), SOCKS, Tunnel, MTProto | Plain proxies, port forwarding and Telegram |
 
@@ -808,6 +809,7 @@ Guide and download: https://skylarsob.github.io/ScanON/
 - **VLESS Encryption:** VLESS's own post-quantum encryption layer (X25519 or ML-KEM-768, native, xorpub or random mode, 0-RTT or 1-RTT) in the VLESS inbound form, with in-panel key generation, on the main server and on nodes. [Guide](docs/en/vless-encryption.md)
 - **Advanced inbound settings:** fallbacks, TLS ECH, versions and ciphers, Reality ML-DSA-65, PROXY protocol and socket options, XHTTP extras (padding, xmux, download through a CDN), the mKCP transport, Hysteria 2 congestion and masquerade, fragment and noise masks, VLESS reverse proxy (bridge) and sniffing details, in the collapsed **Advanced settings** block of the inbound form. [Guide](docs/en/xray-advanced.md)
 - **ShadowTLS, AnyTLS, NaiveProxy and port hopping:** three TLS-camouflage protocols on sing-box on the main server (NaiveProxy needs a certificate from a real CA), and Hysteria 2 port hopping on the main server and nodes with nftables; open the UDP range in your cloud provider's firewall too. [Guide](docs/en/singbox-protocols.md)
+- **Mieru, TrustTunnel, ShadowQUIC and Hysteria v1:** four more protocols on the main server: Mieru (TCP) and ShadowQUIC with mihomo, TrustTunnel with its official endpoint (HTTP/2 and HTTP/3, `tt://` links) and Hysteria v1 with sing-box; traffic counting, IP limits and blocked IPs like the others. [Guide](docs/en/more-protocols.md)
   - **Runs on:** the inbound form has a **Runs on** choice: the main server, or one or more nodes. An inbound on nodes runs only there and users' links point at the node address. Inbounds assigned to a node by an earlier version keep running on the main server too so users are not cut off (**Also run on the main server**).
   - **IP limits across nodes:** a user's IPs on the main server and all nodes are counted together, and IPs over the limit are blocked on every server. Nodes need an updated node agent for this (on the Nodes page choose **New install command** and run it on the node server).
   - **Traffic by server:** the Dashboard and the Nodes page show each server's share of users' traffic.
