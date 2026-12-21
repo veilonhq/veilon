@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n';
 import { useSession } from '@/store/session';
 import { Section } from './misc';
 import { noteBlocks } from './updateNotes';
-import { Notes, UPDATE_QUERY, useUpdateDialog, useUpdateInfo, type UpdateInfo } from './UpdateBanner';
+import { NoNotes, Notes, UPDATE_QUERY, useUpdateDialog, useUpdateInfo, type UpdateInfo } from './UpdateBanner';
 import s from './UpdateSection.module.css';
 
 /**
@@ -26,6 +26,11 @@ export function UpdateSection({ className }: { className?: string }) {
     onSuccess: (data) => {
       const { cached: _cached, ...info } = data;
       qc.setQueryData(UPDATE_QUERY, info);
+    },
+    // A failed check keeps the last good answer: reload it, so a newer
+    // release that is already known stays on screen.
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: UPDATE_QUERY });
     },
   });
   if (!sudo) return null;
@@ -50,23 +55,14 @@ export function UpdateSection({ className }: { className?: string }) {
         <span>{t('upd.checking')}</span>
       </p>
     );
-  } else if (err) {
-    body = (
-      <div className={`${s.state} ${s.err}`} role="alert">
-        <AlertTriangle size={18} aria-hidden="true" />
-        <span>
-          <strong>{t('upd.errTitle')}</strong>
-          <small>{errText}</small>
-        </span>
-        <button type="button" className="btn btn--sm" onClick={() => check.mutate()}>
-          <RefreshCw size={14} aria-hidden="true" />
-          {t('common.retry')}
-        </button>
-      </div>
-    );
   } else if (rel) {
     body = (
       <div className={s.avail}>
+        {err && (
+          <p className={`${s.muted} ${s.err}`} role="alert">
+            <AlertTriangle size={14} aria-hidden="true" /> {t('upd.errTitle')}: {errText}
+          </p>
+        )}
         <div className={s.availHead}>
           <span className={s.availTitle}>
             <ArrowUpCircle size={18} aria-hidden="true" />
@@ -80,7 +76,21 @@ export function UpdateSection({ className }: { className?: string }) {
             {t('upd.update')}
           </button>
         </div>
-        {rel.notes && noteBlocks(rel.notes, lang).length ? <Notes notes={rel.notes} className={s.notes} /> : <p className={s.muted}>{t('upd.noNotes')}</p>}
+        {rel.notes && noteBlocks(rel.notes, lang).length ? <Notes notes={rel.notes} className={s.notes} /> : <NoNotes rel={rel} className={s.muted} />}
+      </div>
+    );
+  } else if (err) {
+    body = (
+      <div className={`${s.state} ${s.err}`} role="alert">
+        <AlertTriangle size={18} aria-hidden="true" />
+        <span>
+          <strong>{t('upd.errTitle')}</strong>
+          <small>{errText}</small>
+        </span>
+        <button type="button" className="btn btn--sm" onClick={() => check.mutate()}>
+          <RefreshCw size={14} aria-hidden="true" />
+          {t('common.retry')}
+        </button>
       </div>
     );
   } else if (info.checked_at || check.isSuccess) {

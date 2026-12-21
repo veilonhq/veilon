@@ -26,7 +26,7 @@ func (s *Server) updatePayload() map[string]any {
 		}
 		rel, at := s.Update.Checker.Latest()
 		if rel != nil {
-			out["available"] = map[string]any{"tag": rel.Tag, "name": rel.Name, "notes": rel.Notes, "url": rel.URL, "published_at": rel.PublishedAt}
+			out["available"] = map[string]any{"tag": rel.Tag, "name": rel.Name, "notes": rel.Notes, "url": rel.URL, "published_at": rel.PublishedAt, "notes_unavailable": rel.NotesUnavailable}
 		}
 		if !at.IsZero() {
 			out["checked_at"] = at
@@ -71,10 +71,12 @@ func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request, a *db.Admin
 		case errors.Is(err, context.DeadlineExceeded):
 			status, code, msg = http.StatusGatewayTimeout, "timeout", "the release server did not answer in time; try again"
 		}
-		writeJSON(w, status, map[string]any{
-			"error":       map[string]any{"code": code, "message": msg, "detail": err.Error()},
-			"retry_after": int((retry + time.Second - 1) / time.Second),
-		})
+		// The last good answer goes along, so a failed check does not hide
+		// a newer release that is already known.
+		out := s.updatePayload()
+		out["error"] = map[string]any{"code": code, "message": msg, "detail": err.Error()}
+		out["retry_after"] = int((retry + time.Second - 1) / time.Second)
+		writeJSON(w, status, out)
 		return
 	}
 	out := s.updatePayload()

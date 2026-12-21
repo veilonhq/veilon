@@ -570,3 +570,21 @@ func TestUpdateOutdated(t *testing.T) {
 		t.Fatalf("results %+v", res)
 	}
 }
+
+// Nodes are flagged outdated only against a release main server; a
+// development build of a version counts as older than that release.
+func TestOutdatedVersions(t *testing.T) {
+	cases := []struct {
+		main, agent string
+		want        bool
+	}{
+		{"v0.3.20", "v0.3.19", true}, {"v0.3.20", "v0.3.20", false}, {"v0.3.20", "v0.3.20-dev", true},
+		{"v0.3.20", "v0.3.21", false}, {"v0.3.20-dev", "v0.3.19", false}, {"dev", "v0.3.19", false},
+	}
+	for _, c := range cases {
+		m := &Manager{Version: c.main}
+		if got := m.Outdated(c.agent); got != c.want {
+			t.Errorf("main %s agent %s: outdated=%v", c.main, c.agent, got)
+		}
+	}
+}

@@ -28,6 +28,10 @@ func TestNewer(t *testing.T) {
 		{"v0.3.0", "v0.2.2", true}, {"v0.2.10", "v0.2.9", true}, {"v1.0.0", "v0.9.9", true},
 		{"v0.2.2", "v0.2.2", false}, {"v0.2.1", "v0.2.2", false}, {"v0.3.0-rc1", "v0.2.2", false},
 		{"v0.3.0", "dev", false}, {"garbage", "v0.1.0", false},
+		// a pre-release or development build is older than the same release
+		{"v0.3.20", "v0.3.20-dev", true}, {"v0.3.21", "v0.3.20-dev", true}, {"v0.3.20", "v0.3.21-dev", false},
+		{"v0.3.20", "v0.3.20-rc.1+abc", true}, {"v0.3.20", "v0.3.20+abc", false}, {"v0.3.20-dev", "v0.3.19", false},
+		{"v0.3.20-dev", "v0.3.20-dev", false}, {"v0.3.20", "e4cc753", false},
 	}
 	for _, c := range cases {
 		if got := Newer(c.a, c.b); got != c.want {
@@ -51,6 +55,10 @@ type fakeSource struct {
 	hits     int
 	mu       sync.Mutex
 	fail     bool
+	// limited answers the API with GitHub's rate limit; webHits counts the
+	// web fallback's latest-release redirects.
+	limited bool
+	webHits int
 }
 
 func newSource(t *testing.T) *fakeSource {
@@ -58,8 +66,32 @@ func newSource(t *testing.T) *fakeSource {
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if r.URL.Path == "/web/releases/latest" {
+			f.webHits++
+			latest := ""
+			for _, rel := range f.releases {
+				tag := rel["tag_name"].(string)
+				if !rel["prerelease"].(bool) && (latest == "" || Newer(tag, latest)) {
+					latest = tag
+				}
+			}
+			if latest == "" {
+				http.NotFound(w, r)
+				return
+			}
+			http.Redirect(w, r, f.srv.URL+"/web/releases/tag/"+latest, http.StatusFound)
+			return
+		}
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/web/releases/download/"); ok {
+			r.URL.Path = "/dl/" + rest
+		}
 		if r.URL.Path == "/releases" {
 			f.hits++
+			if f.limited {
+				w.Header().Set("X-RateLimit-Remaining", "0")
+				http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
+				return
+			}
 			if f.fail {
 				http.Error(w, "down", 503)
 				return
@@ -450,4 +482,168 @@ func TestAutoLoopSkipsRightAfterManual(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// A development build of a version is offered that release (the server that
+// ran v0.3.20-dev was told it was up to date).
+func TestCheckerOffersReleaseOverDevBuild(t *testing.T) {
+	src := newSource(t)
+	src.publish("v0.3.19", script("v0.3.19", true), false, false)
+	src.publish("v0.3.20", script("v0.3.20", true), false, false)
+	c := &Checker{Current: "v0.3.20-dev", URL: src.srv.URL + "/releases"}
+	if err := c.CheckOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.Latest(); r == nil || r.Tag != "v0.3.20" {
+		t.Fatalf("latest %+v", r)
+	}
+}
+
+func TestWebBase(t *testing.T) {
+	t.Setenv("VEILON_UPDATE_WEB", "")
+	cases := map[string]string{
+		DefaultAPI: "https://github.com/veilonhq/veilon",
+		"https://api.github.com/repos/someone/fork/releases": "https://github.com/someone/fork",
+		"https://mirror.example/releases":                    "",
+		"https://api.github.com/users/x":                     "",
+	}
+	for in, want := range cases {
+		if got := WebBase(in); got != want {
+			t.Errorf("WebBase(%s)=%q want %q", in, got, want)
+		}
+	}
+	t.Setenv("VEILON_UPDATE_WEB", "https://mirror.example/veilon/")
+	if got := WebBase(DefaultAPI); got != "https://mirror.example/veilon" {
+		t.Fatalf("override: %q", got)
+	}
+}
+
+// When the API is rate limited, the newest tag comes from the latest
+// release redirect and the files from /releases/download/<tag>/.
+func TestFetchLatestFallsBackOnRateLimit(t *testing.T) {
+	src := newSource(t)
+	src.publish("v0.3.19", script("v0.3.19", true), false, false)
+	src.publish("v0.3.20", script("v0.3.20", true), false, false)
+	src.publish("v0.4.0-beta", script("v0.4.0-beta", true), false, true)
+	src.limited = true
+	t.Setenv("VEILON_UPDATE_WEB", src.srv.URL+"/web")
+	r, err := FetchLatest(context.Background(), src.srv.Client(), src.srv.URL+"/releases", "v0.3.19")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r == nil || r.Tag != "v0.3.20" || !r.NotesUnavailable || r.Notes != "" {
+		t.Fatalf("release %+v", r)
+	}
+	if want := src.srv.URL + "/web/releases/download/v0.3.20/checksums.txt"; r.Assets["checksums.txt"] != want {
+		t.Fatalf("checksums url %q", r.Assets["checksums.txt"])
+	}
+	if src.webHits != 1 {
+		t.Fatalf("web hits %d", src.webHits)
+	}
+	// Up to date: nothing newer, and no error.
+	if r, err := FetchLatest(context.Background(), src.srv.Client(), src.srv.URL+"/releases", "v0.3.20"); err != nil || r != nil {
+		t.Fatalf("up to date: %+v %v", r, err)
+	}
+	// A dev build of the latest release is still offered it.
+	if r, err := FetchLatest(context.Background(), src.srv.Client(), src.srv.URL+"/releases", "v0.3.20-dev"); err != nil || r == nil || r.Tag != "v0.3.20" {
+		t.Fatalf("dev build: %+v %v", r, err)
+	}
+	// The release for one tag (node updates) also falls back.
+	tr, err := FetchTag(context.Background(), src.srv.Client(), src.srv.URL+"/releases", "v0.3.19")
+	if err != nil || tr == nil || tr.Assets["veilon-linux-amd64"] != src.srv.URL+"/web/releases/download/v0.3.19/veilon-linux-amd64" {
+		t.Fatalf("tag fallback %+v %v", tr, err)
+	}
+}
+
+// GitHub's secondary limit is a 403 without X-RateLimit-Remaining: 0.
+func TestSecondaryRateLimitFallsBack(t *testing.T) {
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api" {
+			http.Error(w, `{"message":"You have exceeded a secondary rate limit."}`, http.StatusForbidden)
+			return
+		}
+		http.Redirect(w, r, "/o/r/releases/tag/v1.2.3", http.StatusFound)
+	}))
+	defer web.Close()
+	t.Setenv("VEILON_UPDATE_WEB", web.URL)
+	r, err := FetchLatest(context.Background(), web.Client(), web.URL+"/api", "v1.2.2")
+	if err != nil || r == nil || r.Tag != "v1.2.3" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	// Any other 403 is not a rate limit and gets no fallback.
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+	}))
+	defer plain.Close()
+	if _, err := FetchLatest(context.Background(), plain.Client(), plain.URL, "v1.2.2"); err == nil || errors.Is(err, ErrRateLimited) {
+		t.Fatalf("plain 403: %v", err)
+	}
+}
+
+// With no web base (a custom VEILON_UPDATE_API that is not GitHub) or a
+// failing fallback, the rate limit error stays.
+func TestRateLimitWithoutFallback(t *testing.T) {
+	src := newSource(t)
+	src.limited = true
+	t.Setenv("VEILON_UPDATE_WEB", "")
+	if _, err := FetchLatest(context.Background(), src.srv.Client(), src.srv.URL+"/releases", "v0.2.2"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("no web base: %v", err)
+	}
+	t.Setenv("VEILON_UPDATE_WEB", src.srv.URL+"/web") // no releases: latest is 404
+	if _, err := FetchLatest(context.Background(), src.srv.Client(), src.srv.URL+"/releases", "v0.2.2"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("failed fallback: %v", err)
+	}
+}
+
+// The updater installs a release found through the fallback (checksum
+// from /releases/download/<tag>/checksums.txt).
+func TestUpdateThroughRateLimitFallback(t *testing.T) {
+	u, src, panel := setup(t)
+	src.publish("v0.3.0", script("v0.3.0", true), false, false)
+	src.limited = true
+	t.Setenv("VEILON_UPDATE_WEB", src.srv.URL+"/web")
+	if err := u.Run(context.Background(), Request{Tag: "v0.3.0", HealthURL: panel.srv.URL + "/health"}); err != nil {
+		t.Fatal(err)
+	}
+	if v := installed(t, u.BinPath); v != "v0.3.0" {
+		t.Fatalf("installed %s", v)
+	}
+	if src.webHits == 0 {
+		t.Fatal("fallback not used")
+	}
+}
+
+// The last good answer survives a restart and a failing check.
+func TestCheckerCacheKeepsKnownRelease(t *testing.T) {
+	src := newSource(t)
+	src.publish("v0.3.20", script("v0.3.20", true), false, false)
+	cache := filepath.Join(t.TempDir(), "update", "latest.json")
+	c := &Checker{Current: "v0.3.19", URL: src.srv.URL + "/releases", CacheFile: cache}
+	if err := c.CheckOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// "Restart": a new checker whose first check fails.
+	src.fail = true
+	c2 := &Checker{Current: "v0.3.19", URL: src.srv.URL + "/releases", CacheFile: cache}
+	if err := c2.CheckOnce(context.Background()); err == nil {
+		t.Fatal("expected failure")
+	}
+	r, at := c2.Latest()
+	if r == nil || r.Tag != "v0.3.20" || at.IsZero() {
+		t.Fatalf("cached answer lost: %+v %v", r, at)
+	}
+	// After updating to it, the cache made for the old version is ignored.
+	c3 := &Checker{Current: "v0.3.20", URL: src.srv.URL + "/releases", CacheFile: cache}
+	if r, at := c3.Latest(); r != nil || !at.IsZero() {
+		t.Fatalf("stale cache used: %+v %v", r, at)
+	}
+	// A successful "up to date" answer is cached too.
+	src.fail = false
+	if err := c3.CheckOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c4 := &Checker{Current: "v0.3.20", URL: src.srv.URL + "/releases", CacheFile: cache}
+	if r, at := c4.Latest(); r != nil || at.IsZero() {
+		t.Fatalf("up-to-date answer: %+v %v", r, at)
+	}
 }

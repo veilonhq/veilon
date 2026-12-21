@@ -2,6 +2,20 @@
 
 Each release's notes, Persian first. Older releases: https://github.com/veilonhq/veilon/releases
 
+## Unreleased
+
+### فارسی
+
+- **بررسی بروزرسانی با سقف درخواست GitHub:** وقتی API گیت هاب سقف درخواست را پر شده اعلام کند (403 یا 429، مثلا روی IP مشترک)، پنل جدیدترین نسخه را از تغییر مسیر `releases/latest` می خواند و فایل ها و `checksums.txt` را از `releases/download/<tag>/` می گیرد؛ این راه از سهمیه API کم نمی کند. همین برای بروزرسانی پنل از داخل پنل و بروزرسانی ایجنت نودها کار می کند. در این حالت یادداشت های نسخه نشان داده نمی شوند و پنل این را با لینک صفحه نسخه می گوید. `VEILON_UPDATE_API` رعایت می شود و `VEILON_UPDATE_WEB` نشانی جایگزین را تعیین می کند.
+- آخرین پاسخ سالم بررسی بروزرسانی ذخیره می شود، پس خطای بررسی یا راه اندازی دوباره پنل نسخه تازه ای را که پیدا شده بود پنهان نمی کند و صفحه بروزرسانی آن را کنار پیام خطا نشان می دهد.
+- نسخه های توسعه مثل `v0.3.20-dev` حالا از نسخه منتشر شده همان شماره قدیمی تر شمرده می شوند، پس پنل بروزرسانی به `v0.3.20` را پیشنهاد می کند و به جای «آخرین نسخه» چیزی نمی گوید.
+
+### English
+
+- **Update checks under GitHub's request limit:** when the GitHub API answers with its rate limit (403 or 429, e.g. on a shared IP), the panel reads the newest tag from the `releases/latest` redirect and takes the files and `checksums.txt` from `releases/download/<tag>/`, which does not use API quota. This covers the in-panel update and node agent updates. Release notes are not shown then; the panel says so and links the release page. `VEILON_UPDATE_API` is respected and `VEILON_UPDATE_WEB` sets the fallback base.
+- The last good update check is kept, so a failed check or a panel restart no longer hides a newer release that was already found; the update page shows it next to the error.
+- Development builds like `v0.3.20-dev` now count as older than the release with the same number, so the panel offers `v0.3.20` instead of saying it is on the latest version.
+
 ## v0.3.20 (2026-12-21)
 
 ### فارسی

@@ -246,7 +246,8 @@ func cmdServe(args []string) error {
 	var healthURL atomic.Value
 	healthURL.Store("")
 	updates := &selfupdate.Service{
-		Checker: &selfupdate.Checker{Current: version.Version, FirstDelay: time.Minute, Interval: 6 * time.Hour},
+		Checker: &selfupdate.Checker{Current: version.Version, FirstDelay: time.Minute, Interval: 6 * time.Hour,
+			CacheFile: filepath.Join(selfupdate.Dir(cfg.DataDir), "latest.json")},
 		DataDir: cfg.DataDir, Current: version.Version, Self: self,
 		HealthURL: func() string { return healthURL.Load().(string) },
 	}

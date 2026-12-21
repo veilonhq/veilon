@@ -92,8 +92,12 @@ func (m *Manager) UpdateState(id int64) *UpdateStatus {
 }
 
 // Outdated reports whether a node's agent version is older than the main
-// server's (both stable release versions).
+// server's. The main server must run a stable release (nodes can only be
+// updated to one); the agent may run a release or a vX.Y.Z-suffix build.
 func (m *Manager) Outdated(agentVersion string) bool {
+	if _, ok := selfupdate.ParseVersion(m.Version); !ok {
+		return false
+	}
 	return selfupdate.Newer(m.Version, agentVersion)
 }
 

@@ -24,7 +24,7 @@ export interface UpdateStatus {
 }
 export interface UpdateInfo {
   current: string;
-  available: { tag: string; name: string; notes: string; url: string; published_at: string } | null;
+  available: { tag: string; name: string; notes: string; url: string; published_at: string; notes_unavailable?: boolean } | null;
   can_update: boolean;
   checked_at: string | null;
   /** next automatic check (null when automatic checks are off) */
@@ -184,6 +184,24 @@ function Spans({ spans }: { spans: Span[] }) {
   );
 }
 
+/**
+ * Shown when a release has no notes. A release found while GitHub's API was
+ * rate limited (through the latest-release redirect) comes without notes:
+ * say so and link the release page.
+ */
+export function NoNotes({ rel, className }: { rel: { url: string; notes_unavailable?: boolean }; className?: string }) {
+  const { t } = useI18n();
+  if (!rel.notes_unavailable) return <p className={className}>{t('upd.noNotes')}</p>;
+  return (
+    <p className={className}>
+      {t('upd.notesFallback')}{' '}
+      <a href={rel.url} target="_blank" rel="noreferrer noopener">
+        {t('upd.releasePage')}
+      </a>
+    </p>
+  );
+}
+
 /** Release notes in the panel's language, rendered from their markdown. */
 export function Notes({ notes, className }: { notes: string; className?: string }) {
   const { lang, dir } = useI18n();
@@ -320,7 +338,7 @@ function UpdateDialog({ open, info, result, onClose, onStarted, onSettled }: { o
             {rel.notes && noteBlocks(rel.notes, lang).length ? (
               <Notes notes={rel.notes} />
             ) : (
-              <p className={s.muted}>{t('upd.noNotes')}</p>
+              <NoNotes rel={rel} className={s.muted} />
             )}
             <p className={s.safety}>
               <ShieldCheck size={16} aria-hidden="true" />

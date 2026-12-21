@@ -13,6 +13,8 @@ type updRelease struct {
 	Name  string `json:"name"`
 	Notes string `json:"notes"`
 	URL   string `json:"url"`
+	// NotesUnavailable: found through the web fallback (GitHub API limit).
+	NotesUnavailable bool `json:"notes_unavailable"`
 }
 
 type updStatus struct {
@@ -121,6 +123,8 @@ func updDraw(r *req, info *updInfo) {
 		t += T("\n🆕 نسخه تازه: <b>") + esc(rel.Tag) + "</b>\n"
 		if notes := releaseNotes(rel.Notes, db.LoadSettings(r.b.DB).Language, 2500); notes != "" {
 			t += "\n" + notes + "\n"
+		} else if rel.NotesUnavailable {
+			t += T("\nیادداشت های این نسخه دریافت نشد (سقف درخواست GitHub). یادداشت ها در صفحه نسخه: ") + esc(rel.URL) + "\n"
 		}
 		if info.CanUpdate {
 			kb = append(kb, []Button{btn(T("⬆️ نصب ")+rel.Tag, "upa")})

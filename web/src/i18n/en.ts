@@ -1099,6 +1099,8 @@ const en: Record<MessageKey, string> = {
   'upd.doneShort': 'Veilon was updated to {v}',
   'upd.failedShort': 'The update to {v} did not finish',
   'upd.noNotes': 'This release has no notes.',
+  'upd.notesFallback': "The release notes couldn't be loaded because GitHub's request limit was reached. The update itself is not affected.",
+  'upd.releasePage': 'Open the release page',
   'upd.safety': 'Before installing, the program and the database are backed up. If the new version is not healthy within 30 seconds, the current one is restored automatically. The panel is unreachable for a few seconds.',
   'upd.noUpdater': 'In-panel updates are not enabled on this server yet. Run this once on the server:',
   'upd.install': 'Install update',

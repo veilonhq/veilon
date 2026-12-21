@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/veilonhq/veilon/panel/internal/config"
+	"github.com/veilonhq/veilon/panel/internal/selfupdate"
 	"github.com/veilonhq/veilon/panel/internal/version"
 )
 
@@ -270,7 +271,7 @@ func cmdUpdate(args []string) error {
 		self = p
 	}
 	asset := "veilon-linux-" + runtime.GOARCH
-	base := fmt.Sprintf("https://github.com/%s/releases/download/%s/", releaseRepo(), tag)
+	base := fmt.Sprintf("%s/releases/download/%s/", releaseWeb(), tag)
 	stepf("downloading %s %s ...", asset, tag)
 	tmp, err := os.CreateTemp(filepath.Dir(self), ".veilon-update-*")
 	if err != nil {
@@ -341,23 +342,17 @@ func httpGet(ctx context.Context, url string, w io.Writer) error {
 // latestTag resolves the newest release tag through the releases/latest
 // redirect (no API token or rate limit involved).
 func latestTag(ctx context.Context) (string, error) {
-	url := fmt.Sprintf("https://github.com/%s/releases/latest", releaseRepo())
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, url, nil)
-	if err != nil {
-		return "", err
+	return selfupdate.LatestTagFromWeb(ctx, nil, releaseWeb())
+}
+
+// releaseWeb is the release web base the CLI update reads: the latest
+// redirect and /releases/download/ (no GitHub API, so no API rate limit).
+// VEILON_UPDATE_WEB overrides it, like for the panel's own check.
+func releaseWeb() string {
+	if w := os.Getenv("VEILON_UPDATE_WEB"); w != "" {
+		return strings.TrimRight(w, "/")
 	}
-	cl := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := cl.Do(req)
-	if err != nil {
-		return "", err
-	}
-	resp.Body.Close()
-	loc := resp.Header.Get("Location")
-	i := strings.LastIndex(loc, "/tag/")
-	if i < 0 {
-		return "", fmt.Errorf("no release found for %s", releaseRepo())
-	}
-	return loc[i+len("/tag/"):], nil
+	return "https://github.com/" + releaseRepo()
 }
 
 // cmdUninstall removes the service and binary; --purge also removes the
