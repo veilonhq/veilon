@@ -192,3 +192,52 @@ func TestDisableStub(t *testing.T) {
 		t.Fatal(cmds)
 	}
 }
+
+// TestRestoreStubWildcardHeld: when names stop resolving with the stub
+// back (a DNS router holds port 53 on all addresses), the stub is switched
+// off again and an error says why.
+func TestRestoreStubWildcardHeld(t *testing.T) {
+	d := t.TempDir()
+	DropInDir = filepath.Join(d, "resolved.conf.d")
+	ResolvConf = filepath.Join(d, "resolv.conf")
+	ResolvedStub = filepath.Join(d, "stub-resolv.conf")
+	ResolvedUplnk = filepath.Join(d, "uplink-resolv.conf")
+	_ = os.WriteFile(ResolvedStub, []byte("nameserver 127.0.0.53\n"), 0o644)
+	_ = os.WriteFile(ResolvedUplnk, []byte("nameserver 10.0.0.2\n"), 0o644)
+	_ = os.Symlink(ResolvedStub, ResolvConf)
+	Command = func(context.Context, string, ...string) error { return nil }
+	resolvedActiveFn = func() bool { return true }
+	// Resolution works only while resolv.conf points at the upstream list.
+	Resolves = func(context.Context) error {
+		if l, _ := os.Readlink(ResolvConf); l != ResolvedUplnk {
+			return errors.New("stub not answering")
+		}
+		return nil
+	}
+	if err := DisableStub(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	err := RestoreStub(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "switched off again") {
+		t.Fatal(err)
+	}
+	if l, _ := os.Readlink(ResolvConf); l != ResolvedUplnk {
+		t.Fatal("resolv.conf not back on the upstream list", l)
+	}
+	if _, err := os.Stat(filepath.Join(DropInDir, DropInName)); err != nil {
+		t.Fatal("drop-in not back")
+	}
+}
+
+func TestCanSwitchStubNotRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root")
+	}
+	if err := CanSwitchStub(); !errors.Is(err, ErrNeedsRoot) {
+		t.Fatal(err)
+	}
+	st := Probe(65000, false)
+	if st.CanSwitch || st.StubCommand != StubOffCommand {
+		t.Fatalf("%+v", st)
+	}
+}

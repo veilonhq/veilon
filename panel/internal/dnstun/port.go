@@ -38,6 +38,39 @@ type PortState struct {
 	// switches its stub listener off is in place.
 	Resolved bool `json:"resolved"`
 	StubOff  bool `json:"stub_off"`
+	// CanSwitch: this process may switch the stub listener off and back
+	// (root with a writable /etc). The installer runs the panel as its own
+	// user with a read-only /etc, so the admin runs StubCommand on the
+	// server instead.
+	CanSwitch   bool   `json:"can_switch"`
+	StubCommand string `json:"stub_command"`
+}
+
+// ErrNeedsRoot: the panel may not change systemd-resolved itself.
+var ErrNeedsRoot = errors.New("the panel runs without root (its own user, read-only /etc), so it cannot change systemd-resolved; run on the server: sudo veilon dns-stub off (sudo veilon dns-stub on to undo)")
+
+// StubCommands are the shell commands that switch the stub off and back.
+const (
+	StubOffCommand = "sudo veilon dns-stub off"
+	StubOnCommand  = "sudo veilon dns-stub on"
+)
+
+// CanSwitchStub reports whether this process may change systemd-resolved:
+// root, and the drop-in directory (or /etc/systemd) and /etc writable.
+var CanSwitchStub = func() error {
+	if os.Geteuid() != 0 {
+		return ErrNeedsRoot
+	}
+	dir := DropInDir
+	if _, err := os.Stat(dir); err != nil {
+		dir = filepath.Dir(dir)
+	}
+	for _, d := range []string{dir, filepath.Dir(ResolvConf)} {
+		if err := syscall.Access(d, 2); err != nil {
+			return ErrNeedsRoot
+		}
+	}
+	return nil
 }
 
 // Paths the stub handling uses (tests point them elsewhere).
@@ -67,6 +100,11 @@ func Probe(port int, veilon bool) PortState {
 	st.Resolved = resolvedActive()
 	if _, err := os.Stat(filepath.Join(DropInDir, DropInName)); err == nil {
 		st.StubOff = true
+	}
+	st.CanSwitch = CanSwitchStub() == nil
+	st.StubCommand = StubOffCommand
+	if st.StubOff {
+		st.StubCommand = StubOnCommand
 	}
 	if h := holders(port); h != nil {
 		st.Holders = h
@@ -325,8 +363,20 @@ func RestoreStub(ctx context.Context) error {
 			return err
 		}
 	}
-	if resolvedActive() {
-		return Command(ctx, "systemctl", "restart", "systemd-resolved")
+	if !resolvedActive() {
+		return nil
+	}
+	if err := Command(ctx, "systemctl", "restart", "systemd-resolved"); err != nil {
+		return err
+	}
+	// The stub may not get 127.0.0.53 back while a DNS router holds the
+	// wildcard address of port 53: then names would stop resolving, so the
+	// stub is switched off again.
+	if err := Resolves(ctx); err != nil {
+		if derr := DisableStub(ctx); derr != nil {
+			return fmt.Errorf("the server could not resolve names with the stub listener back (%v), and switching it off again failed: %w", err, derr)
+		}
+		return fmt.Errorf("the server could not resolve names with the stub listener back (port 53 is probably held on all addresses by a DNS tunnel inbound: switch those inbounds off, then try again), so it was switched off again: %w", err)
 	}
 	return nil
 }

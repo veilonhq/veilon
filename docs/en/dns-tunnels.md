@@ -63,7 +63,7 @@ The port step shows one of these:
 
 - **Free:** nothing listens there.
 - **Held by the panel's DNS router:** another DNS tunnel already uses it; the new one is added to the router.
-- **Only systemd-resolved's local listener (127.0.0.53):** common on Ubuntu. Veilon then listens on the server's own addresses instead of all addresses, so both work side by side. You can also press **Switch off the local listener**: the panel writes a systemd-resolved drop-in (`/etc/systemd/resolved.conf.d/veilon-dns-tunnel.conf` with `DNSStubListener=no`), points `/etc/resolv.conf` at the server's real resolver list and restarts systemd-resolved. If the server cannot resolve names afterwards, everything is put back. To undo it by hand, delete that file, point `/etc/resolv.conf` back at `/run/systemd/resolve/stub-resolv.conf` and restart systemd-resolved.
+- **Only systemd-resolved's local listener (127.0.0.53):** common on Ubuntu. Veilon then listens on the server's own addresses instead of all addresses, so both work side by side. Switching the stub off is optional. The installer runs the panel as its own `veilon` user with a read-only `/etc`, so the panel cannot change systemd-resolved itself: it shows the command to run on the server instead, `sudo veilon dns-stub off` (undo: `sudo veilon dns-stub on`, state: `veilon dns-stub status`). A panel that runs as root shows a **Switch off the local listener** button that does the same. Either way Veilon writes a systemd-resolved drop-in (`/etc/systemd/resolved.conf.d/veilon-dns-tunnel.conf` with `DNSStubListener=no`), points `/etc/resolv.conf` at the server's real resolver list and restarts systemd-resolved. If the server cannot resolve names afterwards, everything is put back. To undo it by hand, delete that file, point `/etc/resolv.conf` back at `/run/systemd/resolve/stub-resolv.conf` and restart systemd-resolved.
 - **Held by another program** (for example another DNS server): the first DNS tunnel on that port is refused until you stop that program.
 
 ## 5. Client: SlipNet
@@ -85,6 +85,6 @@ The panel shows these when you pick the protocol, on the review step, on the inb
 - **Speed limits do not apply** to DNS tunnels.
 - **Clients:** the SlipNet app or its CLI only; Slipstream also works with `slipstream-client`.
 - **Setup:** needs a domain with NS delegation, UDP port 53 open (TCP 53 too is best) and the Cloudflare proxy off for the NS host.
-- **Root for port 53:** the panel must run as root (the installer's default) to listen on port 53 and to switch off systemd-resolved's local listener.
+- **Port 53 and root:** the installer's service has `CAP_NET_BIND_SERVICE`, so the panel listens on port 53 without root. Switching off systemd-resolved's local listener needs root: `sudo veilon dns-stub off` on the server. Turning the stub back on while a DNS tunnel inbound holds port 53 on all addresses is refused safely (switch those inbounds off first).
 - **Main server only**, not on nodes.
 - **Slow by nature:** expect much lower speeds than other protocols; good for messaging and browsing when nothing else gets through.

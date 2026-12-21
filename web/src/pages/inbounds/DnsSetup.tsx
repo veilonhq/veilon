@@ -53,6 +53,9 @@ export interface DnsPortResp {
   holders: { proto: string; address: string; process?: string }[] | null;
   resolved: boolean;
   stub_off: boolean;
+  /** The panel may switch the stub itself (root); else the admin runs stub_command on the server. */
+  can_switch?: boolean;
+  stub_command?: string;
   router?: { mode: string; addresses: string[]; error?: string };
 }
 
@@ -191,7 +194,21 @@ export function DnsSetup({ domain, nsHost, port, saved, inboundId }: { domain: s
               who: (p.holders ?? []).map((h) => `${h.proto} ${h.address}${h.process ? ` (${h.process})` : ''}`).join(', '),
             })}
           </span>
-          {p.state === 'stub' && !p.stub_off && p.resolved && (
+          {p.state === 'stub' && !p.stub_off && p.resolved && p.can_switch === false && p.stub_command && (
+            <span className={s.dnsConfirm}>
+              <span>{t('dns.stubCmd')}</span>
+              <span className="ltr mono">{p.stub_command}</span>
+              <CopyButton text={p.stub_command} compact />
+            </span>
+          )}
+          {p.stub_off && p.can_switch === false && p.stub_command && (
+            <span className={s.dnsConfirm}>
+              <span>{t('dns.stubUndoCmd')}</span>
+              <span className="ltr mono">{p.stub_command}</span>
+              <CopyButton text={p.stub_command} compact />
+            </span>
+          )}
+          {p.state === 'stub' && !p.stub_off && p.resolved && p.can_switch !== false && (
             <>
               {!confirmStub ? (
                 <button type="button" className="btn btn--sm" onClick={() => setConfirmStub(true)}>

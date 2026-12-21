@@ -45,6 +45,7 @@ Service and system (root):
   veilon update [version] [-y]          install a release (checksum verified, data kept)
   veilon uninstall [--purge] [-y]
   veilon bbr [status]                   enable TCP BBR
+  veilon dns-stub off|on|status         systemd-resolved's stub listener on port 53 (DNS tunnels)
   veilon firewall [--dry-run]           open Veilon ports in ufw or firewalld
   veilon geo update                     download fresh geoip.dat / geosite.dat
   veilon version
@@ -134,6 +135,8 @@ func main() {
 		err = cmdBBR(args)
 	case "firewall":
 		err = cmdFirewall(args)
+	case "dns-stub":
+		err = cmdDNSStub(args)
 	case "geo":
 		err = cmdGeo(args)
 	case "menu":

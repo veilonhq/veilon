@@ -203,6 +203,14 @@ func (s *Server) dnsTunnelStub(w http.ResponseWriter, r *http.Request, a *db.Adm
 	if !decode(w, r, &body) {
 		return
 	}
+	if body.Action != "disable" && body.Action != "restore" {
+		writeErr(w, 400, "invalid", "action must be disable or restore")
+		return
+	}
+	if err := dnstun.CanSwitchStub(); err != nil {
+		writeErr(w, 409, "needs_root", err.Error())
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	var err error

@@ -82,7 +82,11 @@ type dnsPort struct {
 	Port    int    `json:"port"`
 	State   string `json:"state"`
 	StubOff bool   `json:"stub_off"`
-	Holders []struct {
+	// CanSwitch: the panel runs as root and may switch the stub itself;
+	// else the admin runs StubCommand on the server.
+	CanSwitch   bool   `json:"can_switch"`
+	StubCommand string `json:"stub_command"`
+	Holders     []struct {
 		Proto   string `json:"proto"`
 		Address string `json:"address"`
 		Process string `json:"process"`
@@ -215,12 +219,19 @@ func init() {
 		}
 		if p.State != "" {
 			t += "\n" + dnsPortText(&p) + "\n"
+			if !p.CanSwitch && p.StubCommand != "" {
+				if p.StubOff {
+					t += T("شنونده محلی خاموش است. برای روشن کردن دوباره، روی سرور اجرا کنید: ") + code(p.StubCommand) + "\n"
+				} else if p.State == "stub" {
+					t += T("پنل بدون root اجرا می شود و خودش نمی تواند شنونده محلی را خاموش کند (اختیاری است: تونل کنار آن هم کار می کند). برای خاموش کردن، روی سرور اجرا کنید: ") + code(p.StubCommand) + "\n"
+				}
+			}
 		}
 		if !c.OK {
 			t += "\n" + T("تغییر رکورد ها ممکن است چند دقیقه تا چند ساعت طول بکشد تا همه جا دیده شود.")
 		}
 		kb := Keyboard{{btn(T("🔄 بررسی دوباره"), "idns", id)}}
-		if p.State == "stub" && !p.StubOff {
+		if p.State == "stub" && !p.StubOff && p.CanSwitch {
 			kb = append(kb, []Button{btn(T("🔧 خاموش کردن شنونده محلی systemd-resolved"), "idnsoff", id)})
 		}
 		kb = append(kb, nav(cbd("iv", id)))

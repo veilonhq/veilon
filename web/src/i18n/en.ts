@@ -1696,6 +1696,8 @@ const en: Record<MessageKey, string> = {
   "dns.domainSuggest": "Use another short subdomain, such as {domain}.",
   "dns.newSubNs": "The new subdomain needs its own NS record pointing at the same NS host ({ns}); the A record is shared and not needed again.",
   "dns.useSuggest": "Use {domain}",
+  "dns.stubCmd": "The panel runs without root, so it cannot switch the stub off itself (optional: the tunnel works next to it). To switch it off, run on the server:",
+  "dns.stubUndoCmd": "The stub listener is off. To turn it back on, run on the server:",
   "dns.guide3": "Save the inbound and press “Check records”; everything should turn green.",
   "dns.records": "DNS records",
   "dns.loadErr": "Could not read the records.",

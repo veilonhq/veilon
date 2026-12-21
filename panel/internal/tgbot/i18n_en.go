@@ -2,11 +2,13 @@ package tgbot
 
 // enCatalog translates the bot's Persian texts to English (see T and Tf).
 var enCatalog = map[string]string{
-	"⚠️ ورودی «%s» از دامنه تونل %s استفاده می کند؛ هر تونل DNS زیر دامنه جدای خود را می خواهد.":                                   "⚠️ Inbound “%s” uses the tunnel domain %s; each DNS tunnel needs its own subdomain.",
-	"یک زیر دامنه کوتاه دیگر بفرستید، مثلا %s.":                                                                                    "Send another short subdomain, for example %s.",
-	"زیر دامنه تازه یک رکورد NS جدا می خواهد که به همان میزبان NS (%s) اشاره کند؛ رکورد A میزبان NS مشترک است و دوباره لازم نیست.": "The new subdomain needs its own NS record pointing at the same NS host (%s); the NS host's A record is shared and is not needed again.",
-	"در DNS دامنه %s (مثلا کلادفلر) دقیقا این رکورد ها را بسازید:":                                                                 "In the DNS of %s (e.g. Cloudflare) add exactly these records:",
-	" — از قبل برای ورودی «%s» ساخته شده؛ دوباره لازم نیست.":                                                                       " — already added for inbound “%s”; not needed again.",
+	"شنونده محلی خاموش است. برای روشن کردن دوباره، روی سرور اجرا کنید: ":                                                                                   "The stub listener is off. To turn it back on, run on the server: ",
+	"پنل بدون root اجرا می شود و خودش نمی تواند شنونده محلی را خاموش کند (اختیاری است: تونل کنار آن هم کار می کند). برای خاموش کردن، روی سرور اجرا کنید: ": "The panel runs without root, so it cannot switch the stub listener off itself (optional: the tunnel works next to it). To switch it off, run on the server: ",
+	"⚠️ ورودی «%s» از دامنه تونل %s استفاده می کند؛ هر تونل DNS زیر دامنه جدای خود را می خواهد.":                                                           "⚠️ Inbound “%s” uses the tunnel domain %s; each DNS tunnel needs its own subdomain.",
+	"یک زیر دامنه کوتاه دیگر بفرستید، مثلا %s.":                                                                                                            "Send another short subdomain, for example %s.",
+	"زیر دامنه تازه یک رکورد NS جدا می خواهد که به همان میزبان NS (%s) اشاره کند؛ رکورد A میزبان NS مشترک است و دوباره لازم نیست.":                         "The new subdomain needs its own NS record pointing at the same NS host (%s); the NS host's A record is shared and is not needed again.",
+	"در DNS دامنه %s (مثلا کلادفلر) دقیقا این رکورد ها را بسازید:":                                                                                         "In the DNS of %s (e.g. Cloudflare) add exactly these records:",
+	" — از قبل برای ورودی «%s» ساخته شده؛ دوباره لازم نیست.":                                                                                               " — already added for inbound “%s”; not needed again.",
 	"نوع ":     "Type ",
 	"، نام ":   ", name ",
 	"، مقدار ": ", value ",
