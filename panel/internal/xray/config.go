@@ -766,7 +766,8 @@ func buildExtraInbound(ib *inbounds.View, us []db.User, peers map[int64]db.WGPee
 	return x, nil
 }
 
-// BridgeTag is the tag of the loopback inbound fed by sing-box.
+// BridgeTag is the tag of the loopback inbound fed by sing-box, mihomo and
+// the TrustTunnel endpoint (the name is kept for existing routing rules).
 const BridgeTag = "bridge-singbox"
 
 // bridgeInbound renders the loopback SOCKS inbound that receives the TUIC
@@ -780,7 +781,7 @@ func bridgeInbound(in *Input) obj {
 	acc := []any{}
 	for i := range in.Inbounds {
 		ib := &in.Inbounds[i]
-		if inbounds.Engine(ib.Protocol) != inbounds.EngineSingbox {
+		if !inbounds.Bridged(ib.Protocol) {
 			continue
 		}
 		for _, u := range in.Users[ib.ID] {

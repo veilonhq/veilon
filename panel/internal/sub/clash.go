@@ -20,7 +20,7 @@ func ClashSupported(p *Proxy) bool {
 		// mihomo's ss has no Xray transports (only its own plugins).
 		return (p.Network == "tcp" || p.Network == "") && p.Security == "none" && p.TCPHeader == nil
 	case inbounds.Hysteria, inbounds.TUIC, inbounds.HTTP, inbounds.Mixed, inbounds.Socks, inbounds.WireGuard, inbounds.AmneziaWG,
-		inbounds.ShadowTLS, inbounds.AnyTLS:
+		inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Hysteria1, inbounds.Mieru, inbounds.ShadowQUIC, inbounds.TrustTunnel:
 		return true
 	}
 	return false // mtproto, masque (Clash Meta's masque is WARP-only), naive (no mihomo client)
@@ -70,6 +70,11 @@ type clashProxy struct {
 	Ports                string         `yaml:"ports,omitempty"`
 	HopInterval          int            `yaml:"hop-interval,omitempty"`
 	Plugin               string         `yaml:"plugin,omitempty"`
+	AuthStr              string         `yaml:"auth-str,omitempty"`
+	Protocol             string         `yaml:"protocol,omitempty"`
+	Transport            string         `yaml:"transport,omitempty"`
+	Multiplexing         string         `yaml:"multiplexing,omitempty"`
+	QUIC                 bool           `yaml:"quic,omitempty"`
 	PluginOpts           map[string]any `yaml:"plugin-opts,omitempty"`
 }
 
@@ -124,6 +129,21 @@ func clashExtra(p *Proxy) clashProxy {
 		c.ClientFingerprint = p.Fingerprint
 	case inbounds.AnyTLS:
 		c.Type, c.Password = "anytls", p.Password
+		tls(nil)
+		c.ALPN = nil
+	case inbounds.Hysteria1:
+		c.Type, c.AuthStr, c.Protocol = "hysteria", p.Password, "udp"
+		c.Up, c.Down = fmt.Sprintf("%d Mbps", p.UpMbps), fmt.Sprintf("%d Mbps", p.DownMbps)
+		c.Obfs = p.ObfsPassword
+		tls([]string{"hysteria"})
+	case inbounds.Mieru:
+		c.Type, c.Username, c.Password, c.Transport, c.Multiplexing = "mieru", p.Username, p.Password, "TCP", p.Multiplexing
+	case inbounds.ShadowQUIC:
+		c.Type, c.Username, c.Password, c.SNI, c.ALPN = "shadowquic", p.Username, p.Password, p.SNI, []string{"h3"}
+		c.CongestionController = p.Congestion
+	case inbounds.TrustTunnel:
+		c.Type, c.Username, c.Password = "trusttunnel", p.Username, p.Password
+		c.QUIC = p.TTUpstream == "http3"
 		tls(nil)
 		c.ALPN = nil
 	case inbounds.TUIC:

@@ -27,13 +27,17 @@ func GenerateSelfSigned(domain string) (certPEM, keyPEM string, err error) {
 	}
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	tpl := &x509.Certificate{
-		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: domain},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().AddDate(10, 0, 0),
-		KeyUsage:              x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: domain},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().AddDate(10, 0, 0),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		// No basic constraints extension (as common self-signed tools
+		// make them): OpenSSL based clients, such as the TrustTunnel
+		// apps, only take a self-signed certificate as its own trust
+		// anchor when it is not marked "CA:FALSE". Clients that pin the
+		// certificate by hash are not affected.
 	}
 	if ip := net.ParseIP(domain); ip != nil {
 		tpl.IPAddresses = []net.IP{ip}
@@ -84,6 +88,9 @@ type Pins struct {
 	CertSHA256 string
 	// SPKISHA256 is the base64 SHA-256 of the leaf's SubjectPublicKeyInfo.
 	SPKISHA256 string
+	// LeafDER is the leaf certificate itself (TrustTunnel links embed a
+	// self-signed one).
+	LeafDER []byte
 }
 
 // PinsOf computes the pins of a PEM certificate chain's leaf.
@@ -93,10 +100,26 @@ func PinsOf(certPEM string) (Pins, bool) {
 		return Pins{}, false
 	}
 	sum := sha256.Sum256(blk.Bytes)
-	p := Pins{CertSHA256: hex.EncodeToString(sum[:])}
+	p := Pins{CertSHA256: hex.EncodeToString(sum[:]), LeafDER: blk.Bytes}
 	if c, err := x509.ParseCertificate(blk.Bytes); err == nil {
 		s := sha256.Sum256(c.RawSubjectPublicKeyInfo)
 		p.SPKISHA256 = base64.StdEncoding.EncodeToString(s[:])
 	}
 	return p, true
+}
+
+// AnchorOK reports whether a self-signed certificate (PEM) can be trusted as
+// its own anchor by OpenSSL based clients: it has no basic constraints
+// extension, or it is marked as a CA. Self-signed certificates made by
+// older Veilon versions say "CA:FALSE" and cannot.
+func AnchorOK(certPEM string) bool {
+	blk, _ := pem.Decode([]byte(certPEM))
+	if blk == nil {
+		return false
+	}
+	c, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil {
+		return false
+	}
+	return !c.BasicConstraintsValid || c.IsCA
 }

@@ -17,7 +17,11 @@
     "masque",
     "shadowtls",
     "anytls",
-    "naive"
+    "naive",
+    "hysteria1",
+    "mieru",
+    "shadowquic",
+    "trusttunnel"
   ],
   "per": {
     "amneziawg": {
@@ -73,6 +77,19 @@
       "node_capable": true,
       "tls_required": true
     },
+    "hysteria1": {
+      "networks": [],
+      "securities": {
+        "": [
+          "tls"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": true
+    },
     "masque": {
       "networks": [],
       "securities": {
@@ -85,6 +102,19 @@
       "port": true,
       "node_capable": true,
       "tls_required": true
+    },
+    "mieru": {
+      "networks": [],
+      "securities": {
+        "": [
+          "none"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": false
     },
     "mixed": {
       "networks": [],
@@ -124,6 +154,19 @@
       "port": true,
       "node_capable": false,
       "tls_required": true
+    },
+    "shadowquic": {
+      "networks": [],
+      "securities": {
+        "": [
+          "none"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": false
     },
     "shadowsocks": {
       "networks": [
@@ -235,6 +278,19 @@
       "port": true,
       "node_capable": true,
       "tls_required": false
+    },
+    "trusttunnel": {
+      "networks": [],
+      "securities": {
+        "": [
+          "tls"
+        ]
+      },
+      "flow": [],
+      "sniffing": true,
+      "port": true,
+      "node_capable": false,
+      "tls_required": true
     },
     "tuic": {
       "networks": [],

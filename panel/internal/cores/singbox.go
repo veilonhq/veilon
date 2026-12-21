@@ -44,7 +44,7 @@ type Options struct {
 type obj = map[string]any
 
 // SingboxConfig renders the sing-box server config for the TUIC, ShadowTLS,
-// AnyTLS and NaiveProxy inbounds.
+// AnyTLS, NaiveProxy and Hysteria v1 inbounds.
 // Authenticated traffic is handed to Xray's loopback bridge inbound
 // (bridgePort) with the user's identity, so Xray applies the same routing
 // rules and records exact per-user traffic. It returns nil when there is
@@ -91,6 +91,8 @@ func SingboxConfig(in *xray.Input, bridgePort int) ([]byte, error) {
 				users = append(users, obj{"name": name, "uuid": u.UUID, "password": u.Password})
 			case inbounds.Naive:
 				users = append(users, obj{"username": name, "password": u.Password})
+			case inbounds.Hysteria1:
+				users = append(users, obj{"name": name, "auth_str": u.Password})
 			case inbounds.ShadowTLS:
 				users = append(users, obj{"name": name, "password": u.Password})
 				ssUsers = append(ssUsers, obj{"name": name, "password": inbounds.SS2022UserKey(ib.SSMethod, u.Password)})
@@ -171,6 +173,14 @@ func singboxInbound(ib *inbounds.View, dataDir, listen string, users, ssUsers []
 			base["padding_scheme"] = ib.Settings.PaddingScheme
 		}
 		base["tls"] = tlsObj(nil)
+	case inbounds.Hysteria1:
+		base["type"] = "hysteria"
+		base["up_mbps"] = ib.Settings.UpMbps
+		base["down_mbps"] = ib.Settings.DownMbps
+		if ib.Settings.ObfsPassword != "" {
+			base["obfs"] = ib.Settings.ObfsPassword
+		}
+		base["tls"] = tlsObj([]string{"hysteria"})
 	case inbounds.Naive:
 		base["type"] = "naive"
 		base["network"] = "tcp"
@@ -326,7 +336,7 @@ func NewSingbox(opt Options) *Singbox {
 	e.Supervisor = NewSupervisor(Spec{
 		DB:         opt.DB,
 		Name:       "sing-box",
-		Protocols:  []string{inbounds.TUIC, inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive},
+		Protocols:  []string{inbounds.TUIC, inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive, inbounds.Hysteria1},
 		Bin:        func() string { return opt.BinPath },
 		Ensure:     e.ensure,
 		Version:    func() string { return binVersion(opt.BinPath, "version", 2) },

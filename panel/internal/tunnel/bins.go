@@ -71,6 +71,17 @@ var Tools = map[string]Tool{
 		"amd64": {URL: "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz", SHA256: "699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0f7c24968"},
 		"arm64": {URL: "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-arm64.tar.gz", SHA256: "436441f76ee2f7fe21b5b2d426d3cb261a480455a704865789ad533e4273ec26"},
 	}},
+	// mihomo serves the Mieru and ShadowQUIC inbounds (a gzipped binary;
+	// GitHub's asset digests; "compatible" runs on every x86-64 CPU).
+	"mihomo": {Name: "mihomo", Version: "v1.19.35", Bin: "mihomo", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-amd64-compatible-v1.19.35.gz", SHA256: "798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f"},
+		"arm64": {URL: "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-arm64-v1.19.35.gz", SHA256: "c905e5b269be631c0b0335ea23e26693d168f01ffc6bedcd818f6e7fa86fcf94"},
+	}},
+	// The TrustTunnel endpoint (GitHub's asset digests).
+	"trusttunnel": {Name: "trusttunnel", Version: "v1.3.1", Bin: "trusttunnel_endpoint", Assets: map[string]Asset{
+		"amd64": {URL: "https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.3.1/trusttunnel-v1.3.1-linux-x86_64.tar.gz", SHA256: "29fd330eafab37eb8ab668dcbd57aa8f99b46e26b268e5dc9b416a483fadca97"},
+		"arm64": {URL: "https://github.com/TrustTunnel/TrustTunnel/releases/download/v1.3.1/trusttunnel-v1.3.1-linux-aarch64.tar.gz", SHA256: "b82795893d50ea1ffe92fe5712d14282a024e87ee968cca25afdc4cb0aae6238"},
+	}},
 	// udp2raw (GitHub's asset digests; the binary is named per arch).
 	"udp2raw": {Name: "udp2raw", Version: "20261129.0", Bin: "udp2raw", Assets: map[string]Asset{
 		"amd64": {URL: "https://github.com/wangyu-/udp2raw/releases/download/20261129.0/udp2raw_amd64.tar.gz", SHA256: "78ae0506693d628083bcb0c34d1d6cf22ccc5c2dfb4a569c73aaefe6538378e8", Bin: "udp2raw_amd64"},

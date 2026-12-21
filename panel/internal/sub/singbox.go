@@ -24,7 +24,7 @@ func SingboxSupported(p *Proxy) bool {
 		}
 		return p.Network != "xhttp" && p.Security != "reality" && p.Encryption == ""
 	case inbounds.Hysteria, inbounds.TUIC, inbounds.HTTP, inbounds.Mixed, inbounds.Socks, inbounds.WireGuard,
-		inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive:
+		inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive, inbounds.Hysteria1:
 		return true
 	}
 	return false // amneziawg, mtproto, masque: not in sing-box stable
@@ -85,6 +85,15 @@ func singboxExtra(p *Proxy) (o obj, isEndpoint bool) {
 		o["method"] = p.Method
 		o["password"] = p.Password
 		o["detour"] = p.Name + " · shadowtls"
+	case inbounds.Hysteria1:
+		o["type"] = "hysteria"
+		o["auth_str"] = p.Password
+		o["up_mbps"] = p.UpMbps
+		o["down_mbps"] = p.DownMbps
+		if p.ObfsPassword != "" {
+			o["obfs"] = p.ObfsPassword
+		}
+		o["tls"] = singboxTLS(p, []string{"hysteria"})
 	case inbounds.AnyTLS:
 		o["type"] = "anytls"
 		o["password"] = p.Password

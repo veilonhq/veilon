@@ -66,8 +66,14 @@ type Proxy struct {
 	// ShadowTLS: the user's ShadowTLS password (the inner Shadowsocks 2022
 	// uses Method and Password; SNI is the handshake server).
 	ShadowTLSPassword string
-	// TUIC.
+	// TUIC, ShadowQUIC.
 	Congestion string
+	// Mieru: the client multiplexing level.
+	Multiplexing string
+	// TrustTunnel: the HTTP version clients use ("http2" or "http3") and
+	// the self-signed leaf certificate to trust (nil for a CA one).
+	TTUpstream string
+	CertDER    []byte
 	// WireGuard / AmneziaWG client side.
 	WG *WGClient
 	// MTProto FakeTLS secret.
@@ -208,6 +214,19 @@ func BuildProxiesX(u *db.User, ibs []inbounds.View, s db.Settings, reqHost strin
 			p.SNI, p.Fingerprint = st.HandshakeServer, "chrome"
 		case inbounds.AnyTLS:
 			p.Password = u.Password
+		case inbounds.Hysteria1:
+			p.Password, p.ObfsPassword, p.UpMbps, p.DownMbps = u.Password, st.ObfsPassword, st.UpMbps, st.DownMbps
+		case inbounds.Mieru:
+			p.Username, p.Password, p.Multiplexing = xrayEmail(u), u.Password, st.Multiplexing
+		case inbounds.ShadowQUIC:
+			p.Username, p.Password, p.Congestion = xrayEmail(u), u.Password, st.Congestion
+			p.SNI = st.HandshakeServer
+		case inbounds.TrustTunnel:
+			p.Username, p.Password = xrayEmail(u), u.Password
+			p.TTUpstream = "http2"
+			if st.Upstream == "http3" {
+				p.TTUpstream = "http3"
+			}
 		case inbounds.Naive:
 			p.Username, p.Password = xrayEmail(u), u.Password
 		case inbounds.TUIC:
@@ -248,6 +267,9 @@ func BuildProxiesX(u *db.User, ibs []inbounds.View, s db.Settings, reqHost strin
 				if (p.Insecure || p.PinAlways) && ib.TLS.CertID != nil {
 					p.PinSHA256 = ex.Pins[*ib.TLS.CertID].CertSHA256
 					p.PinSPKI = ex.Pins[*ib.TLS.CertID].SPKISHA256
+					if ib.Protocol == inbounds.TrustTunnel && p.Insecure {
+						p.CertDER = ex.Pins[*ib.TLS.CertID].LeafDER
+					}
 				}
 			}
 		case "reality":

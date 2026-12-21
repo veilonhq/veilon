@@ -109,6 +109,10 @@ func cmdServe(args []string) error {
 		cores.NewSingbox(cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: cfg.SingboxBin, Version: cfg.SingboxVersion, AutoDownload: cfg.XrayAutoDownload, BridgePort: sbPort,
 			OnLine: connGuard.ObserveSingboxLine}),
 		cores.NewMTG(cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: cfg.MTGBin, Version: cfg.MTGVersion, AutoDownload: cfg.XrayAutoDownload}),
+		cores.NewMihomo(cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: cfg.MihomoBin, AutoDownload: cfg.XrayAutoDownload, BridgePort: sbPort,
+			OnLine: connGuard.ObserveMihomoLine}),
+		cores.NewTrustTunnel(cores.Options{DB: gdb, DataDir: cfg.DataDir, BinPath: cfg.TrustTunnelBin, AutoDownload: cfg.XrayAutoDownload, BridgePort: sbPort},
+			func(id int64, ip string) { connGuard.ObserveUser(id, ip, 0) }),
 		cores.NewAWG(cores.Options{DB: gdb, DataDir: cfg.DataDir, AWGPeers: connGuard.SetAWGPeers}, self),
 	}}
 	// Remote nodes get every change too (their config is rendered from the

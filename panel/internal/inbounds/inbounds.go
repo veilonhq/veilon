@@ -15,6 +15,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/veilonhq/veilon/panel/internal/certs"
 	"github.com/veilonhq/veilon/panel/internal/db"
 )
 
@@ -127,7 +128,7 @@ func (v *View) Tag() string { return fmt.Sprintf("inbound-%d", v.ID) }
 
 // Allowed values.
 var (
-	Protocols  = []string{VLESS, VMess, Trojan, Shadowsocks, Hysteria, TUIC, WireGuard, AmneziaWG, HTTP, Mixed, Socks, Tunnel, TUN, MTProto, Masque, ShadowTLS, AnyTLS, Naive}
+	Protocols  = []string{VLESS, VMess, Trojan, Shadowsocks, Hysteria, TUIC, WireGuard, AmneziaWG, HTTP, Mixed, Socks, Tunnel, TUN, MTProto, Masque, ShadowTLS, AnyTLS, Naive, Hysteria1, Mieru, ShadowQUIC, TrustTunnel}
 	Networks   = []string{"tcp", "ws", "grpc", "httpupgrade", "xhttp", "kcp"}
 	Securities = []string{"none", "tls", "reality"}
 	SSMethods  = []string{"aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm"}
@@ -652,6 +653,11 @@ func (s *Service) checkUnique(v *View, prev *db.Inbound) error {
 
 // naiveCertMsg: NaiveProxy clients (Chromium's network stack) trust no
 // self-signed certificate and take no pin.
+// ttCertMsg: the TrustTunnel apps trust a self-signed certificate carried
+// in the link only when it is not marked CA:FALSE (self-signed certificates
+// made by older Veilon versions are).
+const ttCertMsg = "this self-signed certificate was made by an older Veilon and TrustTunnel apps cannot trust it; pick a certificate from a real CA, or leave the certificate empty and a new self-signed one is made"
+
 const naiveCertMsg = "NaiveProxy needs a certificate from a real CA (Let's Encrypt for a domain or the server IP, or an uploaded one); NaiveProxy clients do not accept self-signed certificates"
 
 func (s *Service) checkCross(v *View) error {
@@ -702,12 +708,18 @@ func (s *Service) checkCross(v *View) error {
 		if sni == "" {
 			sni = "www.bing.com"
 		}
-		// Reuse an existing self-signed certificate for the same name.
-		var c db.Cert
+		// Reuse an existing self-signed certificate for the same name
+		// (TrustTunnel: one its clients can trust, see ttCertMsg).
+		var rows []db.Cert
 		var id int64
-		if s.DB.Where("source = ? AND domain = ?", "self", strings.ToLower(sni)).Order("id").Limit(1).Find(&c); c.ID != 0 {
-			id = c.ID
-		} else {
+		s.DB.Where("source = ? AND domain = ?", "self", strings.ToLower(sni)).Order("id").Find(&rows)
+		for _, c := range rows {
+			if v.Protocol != TrustTunnel || certs.AnchorOK(c.CertPEM) {
+				id = c.ID
+				break
+			}
+		}
+		if id == 0 {
 			var err error
 			if id, err = s.SelfSigned(sni); err != nil {
 				return err
@@ -727,6 +739,9 @@ func (s *Service) checkCross(v *View) error {
 		}
 		if c.Source == "self" && v.Protocol == Naive {
 			return verr(naiveCertMsg)
+		}
+		if c.Source == "self" && v.Protocol == TrustTunnel && !certs.AnchorOK(c.CertPEM) {
+			return verr(ttCertMsg)
 		}
 		if c.Source == "self" {
 			// Clients can only connect to a self-signed certificate with

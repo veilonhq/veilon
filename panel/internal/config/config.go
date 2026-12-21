@@ -30,8 +30,12 @@ type Config struct {
 	SingboxVersion   string // release such as 1.14.4, or "latest"
 	MTGBin           string
 	MTGVersion       string // mtg-multi release, or "latest"
-	TrustProxy       bool
-	ACMEDirectory    string
+	// MihomoBin and TrustTunnelBin: pinned releases (Mieru/ShadowQUIC and
+	// TrustTunnel inbounds), downloaded with a checksum when missing.
+	MihomoBin      string
+	TrustTunnelBin string
+	TrustProxy     bool
+	ACMEDirectory  string
 	// ACMECAFile and ACMEAllowPrivateIPs exist only for local testing
 	// against a private ACME CA such as Pebble: a PEM bundle of extra roots
 	// trusted for the ACME directory, and permission to order certificates
@@ -108,6 +112,8 @@ func Load() (*Config, error) {
 	c.SingboxVersion = get("VEILON_SINGBOX_VERSION", "1.14.4")
 	c.MTGBin = get("VEILON_MTG_BIN", filepath.Join(c.DataDir, "mtg", "mtg-multi"))
 	c.MTGVersion = get("VEILON_MTG_VERSION", "1.15.0")
+	c.MihomoBin = get("VEILON_MIHOMO_BIN", filepath.Join(c.DataDir, "mihomo", "mihomo"))
+	c.TrustTunnelBin = get("VEILON_TRUSTTUNNEL_BIN", filepath.Join(c.DataDir, "trusttunnel", "trusttunnel_endpoint"))
 	c.TrustProxy = parseBool(get("VEILON_TRUST_PROXY", "false"))
 	c.ACMEDirectory = get("VEILON_ACME_DIRECTORY", "https://acme-v02.api.letsencrypt.org/directory")
 	c.ACMECAFile = get("VEILON_ACME_CA_FILE", "")
@@ -135,7 +141,8 @@ func parseBool(s string) bool {
 // EnsureDirs creates the data directory tree.
 func (c *Config) EnsureDirs() error {
 	for _, d := range []string{c.DataDir, filepath.Join(c.DataDir, "xray"), filepath.Join(c.DataDir, "certs"),
-		filepath.Join(c.DataDir, "sing-box"), filepath.Join(c.DataDir, "mtg"), filepath.Join(c.DataDir, "amneziawg")} {
+		filepath.Join(c.DataDir, "sing-box"), filepath.Join(c.DataDir, "mtg"), filepath.Join(c.DataDir, "amneziawg"),
+		filepath.Join(c.DataDir, "mihomo"), filepath.Join(c.DataDir, "trusttunnel")} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
 			return err
 		}

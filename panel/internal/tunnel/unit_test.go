@@ -56,7 +56,7 @@ func TestBinsChecksum(t *testing.T) {
 }
 
 func TestPinnedTools(t *testing.T) {
-	for _, n := range []string{Backhaul, Rathole, GOST, "frps", "frpc", "chisel", "hysteria", "sing-box", "udp2raw"} {
+	for _, n := range []string{Backhaul, Rathole, GOST, "frps", "frpc", "chisel", "hysteria", "sing-box", "udp2raw", "mihomo", "trusttunnel"} {
 		tl := Tools[n]
 		for _, a := range []string{"amd64", "arm64"} {
 			if as, ok := tl.Assets[a]; !ok || len(as.SHA256) != 64 || !strings.HasPrefix(as.URL, "https://github.com/") {

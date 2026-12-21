@@ -34,6 +34,10 @@ const (
 	ShadowTLS   = "shadowtls" // ShadowTLS v3 with an inner Shadowsocks 2022 (sing-box)
 	AnyTLS      = "anytls"    // sing-box
 	Naive       = "naive"     // NaiveProxy (HTTPS / HTTP2 CONNECT, sing-box)
+	Hysteria1   = "hysteria1" // Hysteria v1 (sing-box)
+	Mieru       = "mieru"     // mihomo
+	ShadowQUIC  = "shadowquic"
+	TrustTunnel = "trusttunnel" // the TrustTunnel endpoint (HTTP/2 + HTTP/3)
 )
 
 // Engines that run inbounds.
@@ -42,13 +46,19 @@ const (
 	EngineSingbox = "sing-box"
 	EngineMTG     = "mtg"
 	EngineAWG     = "amneziawg"
+	EngineMihomo  = "mihomo"
+	EngineTT      = "trusttunnel"
 )
 
 // Engine returns the process that serves a protocol.
 func Engine(protocol string) string {
 	switch protocol {
-	case TUIC, ShadowTLS, AnyTLS, Naive:
+	case TUIC, ShadowTLS, AnyTLS, Naive, Hysteria1:
 		return EngineSingbox
+	case Mieru, ShadowQUIC:
+		return EngineMihomo
+	case TrustTunnel:
+		return EngineTT
 	case MTProto:
 		return EngineMTG
 	case AmneziaWG:
@@ -109,8 +119,27 @@ func IsV2(protocol string) bool {
 // certificate (the QUIC based ones, AnyTLS and NaiveProxy). ShadowTLS borrows
 // another server's handshake instead and has no certificate.
 func TLSRequired(protocol string) bool {
-	return protocol == Hysteria || protocol == TUIC || protocol == Masque || protocol == AnyTLS || protocol == Naive
+	return protocol == Hysteria || protocol == TUIC || protocol == Masque || protocol == AnyTLS || protocol == Naive ||
+		protocol == Hysteria1 || protocol == TrustTunnel
 }
+
+// Bridged reports whether the protocol's engine hands its users' traffic to
+// Xray's loopback bridge (sing-box, mihomo and the TrustTunnel endpoint),
+// so Xray routes and counts it per user.
+func Bridged(protocol string) bool {
+	switch Engine(protocol) {
+	case EngineSingbox, EngineMihomo, EngineTT:
+		return true
+	}
+	return false
+}
+
+// MieruMultiplexing are the client multiplexing levels of a Mieru link.
+var MieruMultiplexing = []string{"MULTIPLEXING_OFF", "MULTIPLEXING_LOW", "MULTIPLEXING_MIDDLE", "MULTIPLEXING_HIGH"}
+
+// TTUpstreams are the HTTP versions a TrustTunnel inbound serves:
+// HTTP/2 over TLS (TCP), HTTP/3 over QUIC (UDP) or both.
+var TTUpstreams = []string{"http2", "http3", "both"}
 
 // IsSingbox reports whether sing-box serves the protocol (main server only).
 func IsSingbox(protocol string) bool { return Engine(protocol) == EngineSingbox }
@@ -168,8 +197,13 @@ type Settings struct {
 	HandshakePort   int    `json:"handshake_port"`
 	// AnyTLS padding scheme, one rule per line (empty = sing-box default).
 	PaddingScheme []string `json:"padding_scheme"`
-	// TUIC congestion control: bbr, cubic or new_reno.
+	// TUIC / ShadowQUIC congestion control: bbr, cubic or new_reno.
 	Congestion string `json:"congestion"`
+	// Mieru: the multiplexing level clients are told to use.
+	Multiplexing string `json:"multiplexing"`
+	// TrustTunnel: http2, http3 or both (what the endpoint serves; links
+	// use HTTP/2 unless only HTTP/3 is served).
+	Upstream string `json:"upstream"`
 	// WireGuard / AmneziaWG server interface.
 	PrivateKey string   `json:"private_key"`
 	PublicKey  string   `json:"public_key"`
@@ -294,8 +328,13 @@ func Transports(v *View) (tcp, udp bool) {
 		}
 	case Hysteria, TUIC, WireGuard, AmneziaWG:
 		udp = true
-	case ShadowTLS, AnyTLS, Naive:
+	case ShadowTLS, AnyTLS, Naive, Mieru:
 		tcp = true
+	case Hysteria1, ShadowQUIC:
+		udp = true
+	case TrustTunnel:
+		u := v.Settings.Upstream
+		tcp, udp = u != "http3", u == "http3" || u == "both"
 	case Masque:
 		alpn := []string{"h3"}
 		if v.TLS != nil && len(v.TLS.ALPN) > 0 {
@@ -438,6 +477,59 @@ func normalizeProtocol(v *View) error {
 			return verr("settings.padding_scheme must start with a stop=N line")
 		}
 	case Naive:
+	case Hysteria1:
+		s.ObfsPassword = strings.TrimSpace(src.ObfsPassword)
+		s.UpMbps, s.DownMbps = src.UpMbps, src.DownMbps
+		if s.UpMbps == 0 {
+			s.UpMbps = 100
+		}
+		if s.DownMbps == 0 {
+			s.DownMbps = 100
+		}
+		if s.UpMbps < 1 || s.DownMbps < 1 || s.UpMbps > 100000 || s.DownMbps > 100000 {
+			return verr("settings.up_mbps/down_mbps must be 1-100000 (Hysteria v1 needs both)")
+		}
+		if len(s.ObfsPassword) > 128 {
+			return verr("settings.obfs_password is too long")
+		}
+	case Mieru:
+		s.Multiplexing = src.Multiplexing
+		if s.Multiplexing == "" {
+			s.Multiplexing = "MULTIPLEXING_LOW"
+		}
+		if !in(s.Multiplexing, MieruMultiplexing) {
+			return verr("settings.multiplexing must be one of %s", strings.Join(MieruMultiplexing, ", "))
+		}
+	case ShadowQUIC:
+		s.HandshakeServer = strings.ToLower(strings.TrimSpace(src.HandshakeServer))
+		if s.HandshakeServer == "" {
+			s.HandshakeServer = "www.cloudflare.com"
+		}
+		if !hostRe.MatchString(s.HandshakeServer) {
+			return verr("settings.handshake_server must be a host name (a QUIC / HTTP/3 site), e.g. www.cloudflare.com")
+		}
+		s.HandshakePort = src.HandshakePort
+		if s.HandshakePort == 0 {
+			s.HandshakePort = 443
+		}
+		if s.HandshakePort < 1 || s.HandshakePort > 65535 {
+			return verr("settings.handshake_port must be 1-65535")
+		}
+		s.Congestion = src.Congestion
+		if s.Congestion == "" {
+			s.Congestion = "bbr"
+		}
+		if !in(s.Congestion, TUICCongestions) {
+			return verr("settings.congestion must be bbr, cubic or new_reno")
+		}
+	case TrustTunnel:
+		s.Upstream = src.Upstream
+		if s.Upstream == "" {
+			s.Upstream = "both"
+		}
+		if !in(s.Upstream, TTUpstreams) {
+			return verr("settings.upstream must be http2, http3 or both")
+		}
 	case TUIC:
 		s.Congestion = src.Congestion
 		if s.Congestion == "" {
@@ -643,6 +735,10 @@ func normalizeProtocol(v *View) error {
 		switch v.Protocol {
 		case Hysteria, TUIC:
 			v.TLS.ALPN = []string{"h3"}
+		case Hysteria1:
+			v.TLS.ALPN = []string{"hysteria"}
+		case TrustTunnel:
+			v.TLS.ALPN = []string{}
 		case AnyTLS:
 			v.TLS.ALPN = []string{}
 		case Naive:
@@ -667,7 +763,7 @@ func normalizeProtocol(v *View) error {
 		v.TLS.SNI = strings.TrimSpace(v.TLS.SNI)
 	}
 	switch v.Protocol {
-	case Hysteria, TUIC, WireGuard, AmneziaWG:
+	case Hysteria, TUIC, WireGuard, AmneziaWG, Hysteria1, ShadowQUIC:
 		v.Network = "udp"
 	case Masque:
 		v.Network = "quic"

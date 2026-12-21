@@ -65,3 +65,44 @@ func TestUploadAndDelete(t *testing.T) {
 		t.Fatalf("OnChange called %d times", changed)
 	}
 }
+
+func TestSelfSignedAnchor(t *testing.T) {
+	cp, _, err := GenerateSelfSigned("www.bing.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !AnchorOK(cp) {
+		t.Fatal("new self-signed certificates must be usable as their own trust anchor")
+	}
+	c, _ := x509.ParseCertificate(mustDER(t, cp))
+	if c.BasicConstraintsValid {
+		t.Fatal("no basic constraints extension expected")
+	}
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "old"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), BasicConstraintsValid: true}
+	der, _ := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if AnchorOK(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))) {
+		t.Fatal("CA:FALSE certificate reported usable")
+	}
+	tpl.IsCA = true
+	der, _ = x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if !AnchorOK(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))) {
+		t.Fatal("CA:TRUE certificate reported unusable")
+	}
+	if AnchorOK("garbage") {
+		t.Fatal("garbage reported usable")
+	}
+	p, ok := PinsOf(cp)
+	if !ok || len(p.LeafDER) == 0 || string(p.LeafDER) != string(mustDER(t, cp)) {
+		t.Fatal("PinsOf must return the leaf")
+	}
+}
+
+func mustDER(t *testing.T, certPEM string) []byte {
+	t.Helper()
+	b, _ := pem.Decode([]byte(certPEM))
+	if b == nil {
+		t.Fatal("bad pem")
+	}
+	return b.Bytes
+}
