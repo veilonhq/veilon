@@ -673,3 +673,17 @@ func TestInboundWizardEdit(t *testing.T) {
 	r.press("wzb", "👥")
 	r.coresAccept(1)
 }
+
+// The limits show right after the protocol is chosen and on the review.
+func TestInboundWizardShowsLimits(t *testing.T) {
+	r := newWizRig(t)
+	r.press("in", "پروتکل")
+	c := r.press("inp:mieru", "مرحله")
+	if s := fmt.Sprint(c.p["text"]); !strings.Contains(s, "محدودیت های این پروتکل") || !strings.Contains(s, "فقط TCP") {
+		t.Fatalf("protocol step: %s", s)
+	}
+	c = r.wizRun(c, map[string]string{"port": "=24811"}, nil)
+	if s := fmt.Sprint(c.p["text"]); !strings.Contains(s, "فقط TCP") || !strings.Contains(s, "فقط روی سرور اصلی") {
+		t.Fatalf("review: %s", s)
+	}
+}

@@ -90,6 +90,8 @@ type ProtocolRules struct {
 	Port        bool                `json:"port"`
 	NodeCapable bool                `json:"node_capable"`
 	TLSOnly     bool                `json:"tls_required"`
+	// Limits: ids of what the protocol cannot do (see Limits).
+	Limits []string `json:"limits"`
 }
 
 // Rules builds the wizard table.
@@ -118,7 +120,7 @@ func Rules() WizardRules {
 		if keys == nil {
 			keys = []string{""}
 		}
-		pr := ProtocolRules{Networks: nets, Securities: map[string][]string{}, Flow: []string{}, Sniffing: SniffingApplies(p), Port: HasPort(p), NodeCapable: NodeCapable(p), TLSOnly: TLSRequired(p)}
+		pr := ProtocolRules{Networks: nets, Securities: map[string][]string{}, Flow: []string{}, Sniffing: SniffingApplies(p), Port: HasPort(p), NodeCapable: NodeCapable(p), TLSOnly: TLSRequired(p), Limits: Limits(p)}
 		if pr.Networks == nil {
 			pr.Networks = []string{}
 		}

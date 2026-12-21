@@ -70,3 +70,46 @@ func TestWizardRulesMatchNormalize(t *testing.T) {
 		}
 	}
 }
+
+// A protocol noted as main-server-only never runs on nodes; every limit id
+// has a fixed name the screens translate.
+func TestLimits(t *testing.T) {
+	known := map[string]bool{"no_speed_limit": true, "h3_counted_late": true, "ipv4_only": true, "tcp_only": true, "no_share_link": true,
+		"no_client_ip": true, "client_slipnet": true, "client_slipnet_slipstream": true, "slow": true, "needs_ns": true, "needs_root": true, "main_only": true}
+	for _, p := range Protocols {
+		for _, id := range Limits(p) {
+			if !known[id] {
+				t.Errorf("%s: unknown limit %q", p, id)
+			}
+			if id == "main_only" && NodeCapable(p) {
+				t.Errorf("%s: main_only but node capable", p)
+			}
+		}
+	}
+	for _, p := range []string{Hysteria1, Mieru, ShadowQUIC, TrustTunnel, DNSTT, NoizDNS, Slipstream, VayDNS} {
+		l := Limits(p)
+		if len(l) == 0 || l[len(l)-1] != "main_only" {
+			t.Errorf("%s: %v", p, l)
+		}
+	}
+	if len(Limits(VLESS)) != 0 {
+		t.Error("vless has no limits")
+	}
+}
+
+func TestLimitsFor(t *testing.T) {
+	has := func(l []string, id string) bool {
+		for _, x := range l {
+			if x == id {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(LimitsFor(TrustTunnel, "", "both"), "h3_counted_late") || has(LimitsFor(TrustTunnel, "", "http2"), "h3_counted_late") {
+		t.Error("http3 note")
+	}
+	if !has(LimitsFor(TrustTunnel, "0.0.0.0", ""), "ipv4_only") || has(LimitsFor(TrustTunnel, "::", ""), "ipv4_only") {
+		t.Error("ipv4 note")
+	}
+}

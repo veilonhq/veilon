@@ -16,6 +16,7 @@ type inbound struct {
 	Enabled  bool   `json:"enabled"`
 	Protocol string `json:"protocol"`
 	Port     int    `json:"port"`
+	Listen   string `json:"listen"`
 	Network  string `json:"network"`
 	Security string `json:"security"`
 	TLS      *struct {
@@ -48,6 +49,7 @@ type inbound struct {
 		Domain          string `json:"domain"`
 		NSHost          string `json:"ns_host"`
 		PublicKey       string `json:"public_key"`
+		Upstream        string `json:"upstream"`
 	} `json:"settings"`
 }
 
@@ -329,7 +331,9 @@ func inboundView(r *req, a []string) {
 		}
 	}
 	t += dnsInboundText(&ib)
-	if n := mainOnlyNote(ib.Protocol); n != "" {
+	if l := limitsBlock(ib.Protocol, ib.Listen, ib.Settings.Upstream); l != "" {
+		t += l
+	} else if n := mainOnlyNote(ib.Protocol); n != "" {
 		t += n + "\n"
 	}
 	if sum := advSummary(ib.Advanced); sum != "" {

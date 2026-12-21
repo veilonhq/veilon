@@ -1540,6 +1540,12 @@ func wizDraw(r *req, w *wizState, warn string) {
 			t += T("فعلی: ") + code(s) + "\n"
 		}
 	}
+	// Right after the protocol is chosen: what it cannot do.
+	if step == 1 && w.Edit == 0 {
+		if l := limitsBlock(w.p(), w.In.Listen, w.In.Settings.Upstream); l != "" {
+			t += "\n" + l
+		}
+	}
 	if f.input != nil {
 		t += T("\n✍️ مقدار را بفرستید یا یک دکمه را بزنید.")
 	}
@@ -1597,7 +1603,9 @@ func wizReview(r *req, w *wizState, warn string) {
 		t += "• " + esc(f.title) + ": " + code(val) + "\n"
 		bs = append(bs, btn("✏️ "+cut(f.title, 22), "wzj", f.key))
 	}
-	if n := mainOnlyNote(w.p()); n != "" {
+	if l := limitsBlock(w.p(), w.In.Listen, w.In.Settings.Upstream); l != "" {
+		t += "\n" + l
+	} else if n := mainOnlyNote(w.p()); n != "" {
 		t += n + "\n"
 	}
 	if warn != "" {
