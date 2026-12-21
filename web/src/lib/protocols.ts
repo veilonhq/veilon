@@ -106,6 +106,23 @@ export function suggestNsHost(domain: string): string {
 }
 /** name is domain or below it. */
 export const inDomain = (name: string, domain: string) => name === domain || name.endsWith('.' + domain);
+/** What an inbound of the protocol cannot do (mirrors inbounds.Limits; ids are i18n keys under lim.*). */
+export type LimitId = 'no_speed_limit' | 'h3_counted_late' | 'ipv4_only' | 'tcp_only' | 'no_share_link' | 'no_client_ip' | 'client_slipnet' | 'client_slipnet_slipstream' | 'slow' | 'needs_ns' | 'needs_root' | 'main_only';
+export function protoLimits(p: Protocol, ib?: { listen?: string; settings?: Partial<InboundSettings> | null }): LimitId[] {
+  let out: LimitId[] = [];
+  if (p === 'trusttunnel') out = ['no_speed_limit', 'h3_counted_late', 'ipv4_only'];
+  else if (p === 'mieru') out = ['tcp_only'];
+  else if (p === 'shadowquic') out = ['no_share_link'];
+  else if (p === 'dnstt' || p === 'noizdns' || p === 'vaydns') out = ['no_client_ip', 'no_speed_limit', 'client_slipnet', 'slow', 'needs_ns', 'needs_root'];
+  else if (p === 'slipstream') out = ['no_client_ip', 'no_speed_limit', 'client_slipnet_slipstream', 'slow', 'needs_ns', 'needs_root'];
+  if (['hysteria1', 'mieru', 'shadowquic', 'trusttunnel', 'dnstt', 'noizdns', 'slipstream', 'vaydns'].includes(p)) out.push('main_only');
+  if (ib) {
+    // Refine by the inbound's own settings: HTTP/2 only counts live; an IPv6 listen address serves IPv6.
+    if (ib.settings?.upstream === 'http2') out = out.filter((x) => x !== 'h3_counted_late');
+    if ((ib.listen ?? '').includes(':')) out = out.filter((x) => x !== 'ipv4_only');
+  }
+  return out;
+}
 /** Mieru client multiplexing levels (mirrors inbounds.MieruMultiplexing). */
 export const MIERU_MUX = ['MULTIPLEXING_OFF', 'MULTIPLEXING_LOW', 'MULTIPLEXING_MIDDLE', 'MULTIPLEXING_HIGH'];
 /** TrustTunnel HTTP versions (mirrors inbounds.TTUpstreams). */

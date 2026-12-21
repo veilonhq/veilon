@@ -1,13 +1,14 @@
 import { motion } from 'framer-motion';
-import { Pencil, Plus, Trash2, Users as UsersIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { AlertTriangle, Pencil, Plus, Trash2, Users as UsersIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDeleteInbound, useInbounds, useNodes, useToggleInbound } from '@/api/hooks';
 import { EmptyState, ErrorState, PageHeader, Skeleton, Switch } from '@/components/misc';
 import { useI18n } from '@/i18n';
 import { confirmAction, toast } from '@/store/feedback';
 import { ProtoGlyph, protoColor } from './inbounds/ProtoGlyph';
-import { engineName, engineOf, hasUsers, isV2, isWG, protoName, transportLabel, transportsOf, withSettings } from '@/lib/protocols';
+import { engineName, engineOf, hasUsers, isV2, isWG, protoName, transportLabel, transportsOf, withSettings, protoLimits } from '@/lib/protocols';
+import { LimitsNote } from './inbounds/LimitsNote';
 import { InboundWizard } from './inbounds/Wizard';
 import { HostsIcon, HostsSheet } from './inbounds/HostsSheet';
 import { DensityToggle } from '@/components/DensityToggle';
@@ -29,6 +30,7 @@ export default function InboundsPage() {
   const hostsId = Number(params.get('hosts')) || null;
   const hostsOf = useMemo(() => (hostsId ? q.data?.find((i) => i.id === hostsId) ?? null : null), [hostsId, q.data]);
   const compact = useUi((x) => x.density) === 'compact';
+  const [limOpen, setLimOpen] = useState<number | null>(null);
 
   const remove = async (id: number, name: string) => {
     const ok = await confirmAction({ title: t('inb.deleteConfirm', { name }), body: t('inb.deleteBody'), danger: true, confirmLabel: t('common.delete') });
@@ -111,6 +113,18 @@ export default function InboundsPage() {
                   <span className="chip chip--limited" title={t('inb.xrayOldTitle', { servers: ib.xray_too_old.map((x) => (x.node_id === 0 ? t('inb.runMain') : nodeName(x.node_id) || `#${x.node_id}`)).join('، ') })}>
                     {t('inb.xrayOldChip')}
                   </span>
+                )}
+                {protoLimits(ib.protocol, ib).length > 0 && (
+                  <button
+                    type="button"
+                    className={`chip chip--limited ${s.limChip}`}
+                    aria-expanded={limOpen === ib.id}
+                    aria-controls={`lim-${ib.id}`}
+                    onClick={() => setLimOpen((x) => (x === ib.id ? null : ib.id))}
+                    title={t('lim.title')}
+                  >
+                    <AlertTriangle size={12} aria-hidden="true" /> {t('lim.chip')}
+                  </button>
                 )}
                 {!!ib.node_ids?.length && (
                   <span className={`chip ${s.nodeChip}`} title={ib.node_ids.map(nodeName).filter(Boolean).join('، ')}>
@@ -195,6 +209,11 @@ export default function InboundsPage() {
                     <span className={s.users}>{usersLine}</span>
                     {actions}
                   </div>
+                  {limOpen === ib.id && (
+                    <div className={s.limCard}>
+                      <LimitsNote protocol={ib.protocol} ib={ib} title={false} id={`lim-${ib.id}`} />
+                    </div>
+                  )}
                 </motion.article>
               );
             }
@@ -235,6 +254,11 @@ export default function InboundsPage() {
                 <span className={s.users}>{usersLine}</span>
                 {actions}
               </div>
+              {limOpen === ib.id && (
+                    <div className={s.limCard}>
+                      <LimitsNote protocol={ib.protocol} ib={ib} title={false} id={`lim-${ib.id}`} />
+                    </div>
+                  )}
               <span className="sr-only">{n(ib.user_count)}</span>
             </motion.article>
             );

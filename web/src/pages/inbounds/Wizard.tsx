@@ -64,6 +64,7 @@ import { ConnectionAdvanced, SecurityAdvanced, advErrors } from './AdvancedSecti
 import { TLS_FPS, cleanAdvanced, ltrIso, xrayNeeds, xrayNeedsIso, xrayServerWarnings } from '@/lib/advanced';
 import { useXrayInfo } from '@/api/xray';
 import { DnsSetup } from './DnsSetup';
+import { LimitsNote } from './LimitsNote';
 import s from './Inbounds.module.css';
 
 const SECURITIES: Security[] = ['none', 'tls', 'reality'];
@@ -825,6 +826,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                       );
                     })}
                   </div>
+                  {g.protocols.includes(p) && <LimitsNote protocol={p} />}
                 </section>
               ))}
             </div>
@@ -1822,6 +1824,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                   </div>
                 ))}
               </dl>
+              <LimitsNote protocol={p} ib={d} />
               {needsNetAdmin(p) && (
                 <p className={s.warnNote}>
                   <AlertTriangle size={16} aria-hidden="true" />

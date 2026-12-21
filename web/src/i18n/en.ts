@@ -1717,6 +1717,20 @@ const en: Record<MessageKey, string> = {
   "dns.stubYes": "Switch off",
   "dns.stubDone": "The local listener is off and the server still resolves names.",
   "dns.usersNote": "Users sign in with their own username and password (SOCKS5 inside the tunnel) and each user's usage is counted; the user's IP is not seen (the resolver asks for them), so IP limits, the IP log and IP blocking do not apply.",
+  "lim.chip": "Limits",
+  "lim.title": "Limits of this protocol",
+  "lim.no_speed_limit": "Per-user speed limits do not apply.",
+  "lim.h3_counted_late": "Over HTTP/3, traffic is counted when the connection closes, so data limits may react late.",
+  "lim.ipv4_only": "Listens on IPv4 only unless the listen address is set to ::.",
+  "lim.tcp_only": "TCP only for now; UDP comes later.",
+  "lim.no_share_link": "No share link; Clash subscription only.",
+  "lim.no_client_ip": "The client's real IP is not visible, so IP limit, IP log and IP blocking do not work.",
+  "lim.client_slipnet": "Clients: the SlipNet app or CLI only.",
+  "lim.client_slipnet_slipstream": "Clients: the SlipNet app or CLI, or slipstream-client.",
+  "lim.slow": "Slow compared to normal protocols.",
+  "lim.needs_ns": "Needs a domain with NS delegation, UDP port 53 open and the Cloudflare proxy off for the NS host.",
+  "lim.needs_root": "The panel must run as root to listen on port 53.",
+  "lim.main_only": "Main server only; cannot run on nodes.",
 };
 
 export default en;

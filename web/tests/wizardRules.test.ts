@@ -23,6 +23,7 @@ import {
   hasPort,
   networksOf,
   nodeCapable,
+  protoLimits,
   securitiesOf,
   sniffingApplies,
   tlsRequired,
@@ -54,7 +55,7 @@ test('the web wizard offers the same transports, securities and Vision as the se
       }
     }
     assert.deepEqual(
-      { networks: nets, securities, flow, sniffing: sniffingApplies(p), port: hasPort(p), node_capable: nodeCapable(p), tls_required: tlsRequired(p) },
+      { networks: nets, securities, flow, sniffing: sniffingApplies(p), port: hasPort(p), node_capable: nodeCapable(p), tls_required: tlsRequired(p), limits: protoLimits(p) },
       golden.per[p],
       p,
     );
@@ -83,4 +84,12 @@ test('the option lists match', () => {
   ];
   for (const [k, v] of pairs) assert.deepEqual(sorted(v), sorted(o[k]), k);
   assert.deepEqual(Object.keys(o).sort(), pairs.map(([k]) => k).sort());
+});
+
+test('limits are refined by the inbound settings', () => {
+  assert.ok(protoLimits('trusttunnel', { listen: '', settings: { upstream: 'both' } }).includes('h3_counted_late'));
+  assert.ok(!protoLimits('trusttunnel', { listen: '', settings: { upstream: 'http2' } }).includes('h3_counted_late'));
+  assert.ok(!protoLimits('trusttunnel', { listen: '::', settings: {} }).includes('ipv4_only'));
+  assert.ok(protoLimits('trusttunnel', { listen: '0.0.0.0', settings: {} }).includes('ipv4_only'));
+  assert.deepEqual(protoLimits('vless'), []);
 });

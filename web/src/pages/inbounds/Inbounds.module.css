@@ -1463,3 +1463,39 @@
   color: var(--danger-fg);
   font-size: 13px;
 }
+
+/* Protocol limits note */
+.limBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--warn-soft);
+  color: var(--warn-fg);
+  font-size: 13px;
+  line-height: 1.7;
+  min-width: 0;
+}
+.limTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.limList {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.limChip {
+  cursor: pointer;
+  border: 0;
+  font: inherit;
+}
+.limCard {
+  margin-top: 10px;
+}
