@@ -11,6 +11,10 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 - گواهی های خود امضای خودکار تازه به عنوان CA خودشان ساخته می شوند تا برنامه های TrustTunnel آن ها را بپذیرند؛ لینک پروتکل های دیگر تغییری نمی کند و گواهی های موجود دست نمی خورند.
 - محدودیت ها: محدودیت سرعت کاربر روی TrustTunnel اعمال نمی شود؛ Mieru فعلا فقط TCP است.
 - تغییری در پایگاه داده نیست (فیلد های تازه `multiplexing` و `upstream` در تنظیمات ورودی).
+- **تونل های DNS روی سرور اصلی:** dnstt، NoizDNS، Slipstream و VayDNS برای شبکه هایی که جز DNS همه چیز بسته است. همه روی پورت 53 با یک روتر DNS در پنل که هر پرسش را به تونل دامنه خودش می دهد (نام های دیگر رد می شوند). فرم ورودی (وب و ربات تلگرام) دامنه تونل و میزبان NS را می گیرد و در گام «رکورد های DNS» رکورد های لازم را با دکمه کپی نشان می دهد: A و AAAA میزبان NS با پروکسی کلادفلر خاموش، و NS دامنه تونل؛ با بررسی زنده سبز و قرمز، وضعیت پورت 53 و دکمه خاموش کردن شنونده محلی systemd-resolved (با برگشت خودکار اگر نام یابی سرور از کار بیفتد). کلید Noise را پنل می سازد. کاربران لینک `slipnet://` برای اپ SlipNet می گیرند و با نام کاربری و رمز خود وصل می شوند، پس مصرف هر کاربر جدا شمرده می شود. [راهنما](docs/fa/dns-tunnels.md)
+- موتور های تازه (سرور های dnstt و Slipstream نسخه 1.6.8 و VayDNS نسخه 0.2.8) اولین بار که لازم شوند با بررسی checksum دانلود می شوند.
+- محدودیت ها: سرور IP کاربر را نمی بیند، پس محدودیت IP، لاگ IP، مسدود کردن IP و محدودیت سرعت روی تونل های DNS اعمال نمی شوند؛ پنل برای پورت 53 باید با root اجرا شود؛ ریزالور های لینک فقط IPv4.
+- API تازه: `/dns-tunnel/records`، `/dns-tunnel/check`، `/dns-tunnel/port` و `/dns-tunnel/stub`. تغییری در پایگاه داده نیست (فیلد های تازه `domain`، `ns_host`، `record_type` و `resolvers` در تنظیمات ورودی).
 
 ### English
 
@@ -19,6 +23,10 @@ Each release's notes, Persian first. Older releases: https://github.com/veilonhq
 - New automatic self-signed certificates are made as their own CA so the TrustTunnel apps accept them; other protocols' links are unchanged and existing certificates are left alone.
 - Limits: per-user speed limits do not apply to TrustTunnel; Mieru is TCP only for now.
 - No database change (new inbound settings fields `multiplexing` and `upstream`).
+- **DNS tunnels on the main server:** dnstt, NoizDNS, Slipstream and VayDNS for networks where everything but DNS is blocked. All of them share port 53 through one DNS router in the panel that hands each query to the tunnel of its domain (other names are refused). The inbound form (web and Telegram bot) takes the tunnel domain and the NS host, and its "DNS records" step lists the records to add with copy buttons: A and AAAA for the NS host with the Cloudflare proxy off, and NS for the tunnel domain; with a live green/red check, the state of port 53 and a button that switches off systemd-resolved's local listener (put back automatically if the server stops resolving names). The panel makes the Noise key. Users get a `slipnet://` link for the SlipNet app and sign in with their own username and password, so each user's usage is counted. [Guide](docs/en/dns-tunnels.md)
+- The new engines (the dnstt and Slipstream servers v1.6.8 and VayDNS v0.2.8) are downloaded with a checksum check the first time they are needed.
+- Limits: the server never sees the user's IP, so IP limits, the IP log, IP blocking and speed limits do not apply to DNS tunnels; the panel must run as root for port 53; link resolvers are IPv4 only.
+- New API: `/dns-tunnel/records`, `/dns-tunnel/check`, `/dns-tunnel/port` and `/dns-tunnel/stub`. No database change (new inbound settings fields `domain`, `ns_host`, `record_type` and `resolvers`).
 
 ## v0.3.19 (2026-12-12)
 
