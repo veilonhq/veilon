@@ -852,6 +852,18 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
   }
 
   if (seg[0] === 'inbounds') {
+    if (path === '/inbounds/port-check') {
+      // The demo has no server: a local check that finds the port free.
+      const b = (body ?? {}) as { port?: number; protocol?: string };
+      const used = inbounds.find((x) => x.port === b.port && x.protocol !== 'tun');
+      const udp = ['hysteria', 'tuic', 'wireguard', 'amneziawg', 'hysteria1', 'shadowquic'].includes(String(b.protocol));
+      return {
+        port: b.port, protocol: b.protocol, tcp: !udp, udp, status: used ? 'busy' : 'local_only',
+        local: used ? { state: 'inbound', other: used.remark, server: 'main', holders: [] } : { state: 'free', holders: [] },
+        external: { tcp: udp ? '' : 'untested', udp: udp ? 'untested' : '', methods: [], nodes: [] },
+        hints: used ? ['free_port'] : udp ? ['no_prober', 'udp_unverified'] : ['no_prober'],
+      };
+    }
     if (path === '/inbounds/reality-keys') return { private_key: b64(43), public_key: b64(43), short_id: hex(8) };
     if (path === '/inbounds/wireguard-keys') {
       let s1 = 15 + Math.floor(rnd() * 135);

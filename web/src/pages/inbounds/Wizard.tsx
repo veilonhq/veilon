@@ -66,6 +66,7 @@ import { TLS_FPS, cleanAdvanced, ltrIso, xrayNeeds, xrayNeedsIso, xrayServerWarn
 import { useXrayInfo } from '@/api/xray';
 import { DnsSetup } from './DnsSetup';
 import { LimitsNote } from './LimitsNote';
+import { PortCheck } from './PortCheck';
 import s from './Inbounds.module.css';
 
 const SECURITIES: Security[] = ['none', 'tls', 'reality'];
@@ -998,6 +999,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                   <Field label={t('inb.listen')} hint={t('inb.listenHint')} error={err('listen')} optional>
                     <input className="input ltr" value={d.listen} onChange={(e) => patch({ listen: e.target.value })} placeholder="0.0.0.0" aria-invalid={!!err('listen')} />
                   </Field>
+                  <PortCheck draft={d} inboundId={editing?.id} />
                 </>
               ) : (
                 <p className={`${s.span2} ${s.infoNote}`}>{t('inb.noPortTun')}</p>
