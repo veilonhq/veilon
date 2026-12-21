@@ -31,13 +31,15 @@ func GenerateSelfSigned(domain string) (certPEM, keyPEM string, err error) {
 		Subject:      pkix.Name{CommonName: domain},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(10, 0, 0),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		// No basic constraints extension (as common self-signed tools
-		// make them): OpenSSL based clients, such as the TrustTunnel
-		// apps, only take a self-signed certificate as its own trust
-		// anchor when it is not marked "CA:FALSE". Clients that pin the
-		// certificate by hash are not affected.
+		// Marked as its own CA (CA:TRUE, may sign certificates): the
+		// TrustTunnel apps (BoringSSL) only take a self-signed certificate
+		// carried in the link as a trust anchor when it is a CA. Clients
+		// that pin the certificate by hash or skip verification (every
+		// other protocol's links) are not affected.
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
 	}
 	if ip := net.ParseIP(domain); ip != nil {
 		tpl.IPAddresses = []net.IP{ip}
@@ -109,9 +111,10 @@ func PinsOf(certPEM string) (Pins, bool) {
 }
 
 // AnchorOK reports whether a self-signed certificate (PEM) can be trusted as
-// its own anchor by OpenSSL based clients: it has no basic constraints
-// extension, or it is marked as a CA. Self-signed certificates made by
-// older Veilon versions say "CA:FALSE" and cannot.
+// its own anchor by BoringSSL/OpenSSL based clients (the TrustTunnel apps):
+// it is marked as a CA and, when it has a key usage, may sign certificates.
+// Self-signed certificates made by older Veilon versions say "CA:FALSE" and
+// cannot.
 func AnchorOK(certPEM string) bool {
 	blk, _ := pem.Decode([]byte(certPEM))
 	if blk == nil {
@@ -121,5 +124,5 @@ func AnchorOK(certPEM string) bool {
 	if err != nil {
 		return false
 	}
-	return !c.BasicConstraintsValid || c.IsCA
+	return c.BasicConstraintsValid && c.IsCA && (c.KeyUsage == 0 || c.KeyUsage&x509.KeyUsageCertSign != 0)
 }

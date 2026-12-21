@@ -75,8 +75,8 @@ func TestSelfSignedAnchor(t *testing.T) {
 		t.Fatal("new self-signed certificates must be usable as their own trust anchor")
 	}
 	c, _ := x509.ParseCertificate(mustDER(t, cp))
-	if c.BasicConstraintsValid {
-		t.Fatal("no basic constraints extension expected")
+	if !c.BasicConstraintsValid || !c.IsCA || c.KeyUsage&x509.KeyUsageCertSign == 0 || c.KeyUsage&x509.KeyUsageDigitalSignature == 0 {
+		t.Fatal("self-signed certificates must be their own CA (CA:TRUE, certSign + digitalSignature)")
 	}
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	tpl := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "old"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), BasicConstraintsValid: true}
@@ -84,7 +84,18 @@ func TestSelfSignedAnchor(t *testing.T) {
 	if AnchorOK(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))) {
 		t.Fatal("CA:FALSE certificate reported usable")
 	}
-	tpl.IsCA = true
+	tpl.BasicConstraintsValid = false
+	der, _ = x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if AnchorOK(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))) {
+		t.Fatal("certificate without basic constraints reported usable (BoringSSL refuses it)")
+	}
+	tpl.BasicConstraintsValid, tpl.IsCA = true, true
+	tpl.KeyUsage = x509.KeyUsageDigitalSignature
+	der, _ = x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	if AnchorOK(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))) {
+		t.Fatal("CA without certSign reported usable")
+	}
+	tpl.KeyUsage = 0
 	der, _ = x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
 	if !AnchorOK(string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))) {
 		t.Fatal("CA:TRUE certificate reported unusable")

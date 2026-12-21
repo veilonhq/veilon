@@ -654,8 +654,8 @@ func (s *Service) checkUnique(v *View, prev *db.Inbound) error {
 // naiveCertMsg: NaiveProxy clients (Chromium's network stack) trust no
 // self-signed certificate and take no pin.
 // ttCertMsg: the TrustTunnel apps trust a self-signed certificate carried
-// in the link only when it is not marked CA:FALSE (self-signed certificates
-// made by older Veilon versions are).
+// in the link only when it is its own CA (certs.AnchorOK); self-signed
+// certificates made by older Veilon versions are marked CA:FALSE.
 const ttCertMsg = "this self-signed certificate was made by an older Veilon and TrustTunnel apps cannot trust it; pick a certificate from a real CA, or leave the certificate empty and a new self-signed one is made"
 
 const naiveCertMsg = "NaiveProxy needs a certificate from a real CA (Let's Encrypt for a domain or the server IP, or an uploaded one); NaiveProxy clients do not accept self-signed certificates"
