@@ -1630,6 +1630,9 @@ func wizReview(r *req, w *wizState, warn string) {
 		t += "\n" + warn
 	}
 	kb := chunk(bs, 2)
+	if inbounds.HasPort(w.p()) {
+		kb = append(kb, []Button{btn(T("🔎 بررسی پورت"), "wzp")})
+	}
 	if w.Edit != 0 {
 		kb = append(kb, []Button{btn(T("💾 ذخیره"), "wzc")})
 	} else {

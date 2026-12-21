@@ -372,6 +372,9 @@ func inboundView(r *req, a []string) {
 	if inbounds.IsDNSTunnel(ib.Protocol) {
 		kb = append(kb, []Button{btn(T("🧭 رکورد های DNS و بررسی"), "idns", id)})
 	}
+	if inbounds.HasPort(ib.Protocol) {
+		kb = append(kb, []Button{btn(T("🔎 بررسی پورت"), "ipk", id)})
+	}
 	if inbounds.IsV2(ib.Protocol) || ib.Protocol == inbounds.HTTP || inbounds.TLSRequired(ib.Protocol) {
 		kb = append(kb, []Button{btn(T("🔧 امنیت و انتقال"), "wze", id)})
 	}
