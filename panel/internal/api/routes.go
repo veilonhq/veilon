@@ -71,6 +71,8 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /inbounds/mldsa65-keys", s.perm(auth.PermInbounds, s.mldsa65Keys))
 	m.HandleFunc("POST /inbounds/ech-keys", s.perm(auth.PermInbounds, s.echKeys))
 	m.HandleFunc("GET /inbounds/{id}/reverse-bridge", s.perm(auth.PermInbounds, s.reverseBridge))
+	m.HandleFunc("POST /inbounds/port-check", s.perm(auth.PermInbounds, s.portCheck))
+	m.HandleFunc("GET /inbounds/port-check", s.perm(auth.PermInbounds, s.portCheckResult))
 	m.HandleFunc("GET /dns-tunnel/records", s.perm(auth.PermInbounds, s.dnsTunnelRecords))
 	m.HandleFunc("GET /dns-tunnel/check", s.perm(auth.PermInbounds, s.dnsTunnelCheck))
 	m.HandleFunc("GET /dns-tunnel/port", s.perm(auth.PermInbounds, s.dnsTunnelPort))

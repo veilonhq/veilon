@@ -469,6 +469,7 @@ func (a *Agent) Handler() http.Handler {
 	m.HandleFunc("GET /v1/update", func(w http.ResponseWriter, r *http.Request) { writeJ(w, 200, a.updateStatus()) })
 	m.HandleFunc("POST /v1/xray", a.postXray)
 	m.HandleFunc("GET /v1/xray", func(w http.ResponseWriter, r *http.Request) { writeJ(w, 200, a.xjob.get()) })
+	m.HandleFunc("POST /v1/portprobe", a.postPortProbe)
 	if a.Updater == nil {
 		return m
 	}
@@ -556,6 +557,7 @@ func (a *Agent) info() Info {
 		a.mu.Unlock()
 		in.Tunnels = a.Tunnels.Statuses()
 	}
+	in.Caps = append(in.Caps, CapPortProbe)
 	in.Load1, in.MemUsed = hostLoad()
 	return in
 }

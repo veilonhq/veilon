@@ -59,7 +59,8 @@ func TestEnginesSkippedForOldAgent(t *testing.T) {
 	if r.enginePuts.Load() != 0 {
 		t.Fatal("engines sent to an agent without the capability")
 	}
-	if caps, known := r.m.Caps(n.ID); !known || len(caps) != 0 {
+	// Every current agent probes ports; nothing else is announced here.
+	if caps, known := r.m.Caps(n.ID); !known || strings.Join(caps, ",") != CapPortProbe {
 		t.Fatalf("caps %v %v", caps, known)
 	}
 	// The Xray config does not carry them either.
@@ -93,7 +94,7 @@ func TestEnginesPushedToNewAgent(t *testing.T) {
 	if err := json.Unmarshal(b, &spec); err != nil || len(spec.AWG) != 1 || len(spec.MTG) != 1 || len(spec.AWG[0].Iface.Peers) != 2 || len(spec.MTG[0].Secrets) != 2 {
 		t.Fatalf("spec %s %v", b, err)
 	}
-	if caps, _ := r.m.Caps(n.ID); strings.Join(caps, ",") != "amneziawg,mtproto" {
+	if caps, _ := r.m.Caps(n.ID); strings.Join(caps, ",") != "amneziawg,mtproto,portprobe" {
 		t.Fatalf("caps %v", caps)
 	}
 	// Unchanged: not pushed again.

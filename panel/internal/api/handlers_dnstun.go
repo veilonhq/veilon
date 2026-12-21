@@ -83,25 +83,34 @@ func (s *Server) dnsRecordsFor(t *dnsRecordsResp, self int64) {
 // the server's own public ones.
 func (s *Server) dnsTunnelTarget(w http.ResponseWriter, r *http.Request) (*dnsRecordsResp, bool) {
 	q := r.URL.Query()
-	d := inbounds.NormalizeDomain(q.Get("domain"))
-	if d == "" || inbounds.ParentDomain(d) == "" {
-		writeErr(w, 400, "invalid", "domain must be a subdomain of a domain you own, e.g. t.example.com")
+	out, err := s.dnsTarget(r.Context(), q.Get("domain"), q.Get("ns_host"), q.Get("ipv4"), q.Get("ipv6"))
+	if err != nil {
+		writeErr(w, 400, "invalid", err.Error())
 		return nil, false
 	}
-	ns := inbounds.NormalizeDomain(q.Get("ns_host"))
+	return out, true
+}
+
+// dnsTarget normalizes a tunnel domain and its name-server host (default:
+// the suggestion) and fills the addresses (default: the server's own
+// public ones). The port check uses it too.
+func (s *Server) dnsTarget(ctx context.Context, domain, nsHost, ipv4, ipv6 string) (*dnsRecordsResp, error) {
+	d := inbounds.NormalizeDomain(domain)
+	if d == "" || inbounds.ParentDomain(d) == "" {
+		return nil, errors.New("domain must be a subdomain of a domain you own, e.g. t.example.com")
+	}
+	ns := inbounds.NormalizeDomain(nsHost)
 	if ns == "" {
 		ns = inbounds.SuggestNSHost(d)
 	}
 	if inbounds.InDomain(ns, d) {
-		writeErr(w, 400, "invalid", "ns_host must be outside the tunnel domain")
-		return nil, false
+		return nil, errors.New("ns_host must be outside the tunnel domain")
 	}
-	out := &dnsRecordsResp{Domain: d, NSHost: ns, IPv4: q.Get("ipv4"), IPv6: q.Get("ipv6")}
+	out := &dnsRecordsResp{Domain: d, NSHost: ns, IPv4: ipv4, IPv6: ipv6}
 	for _, v := range []*string{&out.IPv4, &out.IPv6} {
 		if *v != "" {
 			if ip := net.ParseIP(*v); ip == nil {
-				writeErr(w, 400, "invalid", "ipv4/ipv6 must be IP addresses")
-				return nil, false
+				return nil, errors.New("ipv4/ipv6 must be IP addresses")
 			} else {
 				*v = ip.String()
 			}
@@ -116,13 +125,13 @@ func (s *Server) dnsTunnelTarget(w http.ResponseWriter, r *http.Request) (*dnsRe
 				out.IPv6 = ip.String()
 			}
 		} else {
-			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-			det := certs.DetectPublicIP(ctx)
+			c, cancel := context.WithTimeout(ctx, 10*time.Second)
+			det := certs.DetectPublicIP(c)
 			cancel()
 			out.IPv4, out.IPv6 = det.IPv4, det.IPv6
 		}
 	}
-	return out, true
+	return out, nil
 }
 
 func (s *Server) dnsTunnelRecords(w http.ResponseWriter, r *http.Request, a *db.Admin) {

@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -78,8 +79,14 @@ type Server struct {
 	// DNSHub is the DNS tunnels' router (may be nil).
 	DNSHub *cores.DNSHub
 
+	// PortProber probes ports of the main server from outside for the
+	// inbound port check (nil = the node agents through Nodes.Manager).
+	PortProber NodePortProber
+
 	settings atomic.Pointer[db.Settings]
 	api      http.Handler
+	pcOnce   sync.Once
+	pc       *portChecks
 }
 
 // New builds a server and its routes.

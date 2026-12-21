@@ -202,3 +202,26 @@ func (s *Service) CheckMoveToMain(ids []int64) error {
 	}
 	return nil
 }
+
+// PortConflict runs the same port check as saving would for the draft v
+// (v.ID > 0: the inbound being edited, whose own port is fine): a reserved
+// port, a node's agent port, a tunnel's port or another inbound on a
+// server v runs on. It returns a *ConflictError, nil, or a database error.
+func (s *Service) PortConflict(v *View) error {
+	if v.Protocol == TUN || v.Port < 1 {
+		return nil
+	}
+	want := serversOf(v.ServeMain, v.NodeIDs)
+	if v.ID > 0 {
+		var prev db.Inbound
+		if err := s.DB.Select("id", "port", "protocol", "serve_main").First(&prev, v.ID).Error; err == nil &&
+			prev.Port == v.Port && prev.Protocol != TUN {
+			want = want.minus(serversOf(prev.ServeMain, Placements(s.DB)[prev.ID]))
+		}
+	}
+	return s.checkPort(v.ID, v.Port, v.Protocol, want)
+}
+
+// OnMainServer reports whether a draft with these placement fields runs on
+// the main server.
+func OnMainServer(serveMain bool, nodeIDs []int64) bool { return serversOf(serveMain, nodeIDs).main }

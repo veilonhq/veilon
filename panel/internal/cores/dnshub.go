@@ -48,7 +48,16 @@ type DNSHub struct {
 	backends  map[string]int        // inbound tag -> loopback UDP port
 	gates     map[string]*dnsGate   // inbound tag -> gate
 	seen      map[string]time.Time  // tunnel domain -> last query
+	probes    map[string]*dnsProbe  // probe name -> probe (port check)
+	probePort map[int]int           // public port -> running probes
 	closed    bool
+}
+
+// dnsProbe is a name the router answers itself for a few seconds: the
+// port check asks public resolvers for it (see StartProbe).
+type dnsProbe struct {
+	txt  string
+	hits int
 }
 
 // DNSRoute sends the queries for Domain (and below) arriving on Port to the
@@ -73,7 +82,126 @@ type DNSListenStatus struct {
 // NewDNSHub creates the hub.
 func NewDNSHub(bridgePort int) *DNSHub {
 	return &DNSHub{BridgePort: bridgePort, routes: map[string][]DNSRoute{}, listeners: map[int]*dnsListener{},
-		backends: map[string]int{}, gates: map[string]*dnsGate{}, seen: map[string]time.Time{}}
+		backends: map[string]int{}, gates: map[string]*dnsGate{}, seen: map[string]time.Time{},
+		probes: map[string]*dnsProbe{}, probePort: map[int]int{}}
+}
+
+// StartProbe makes the router answer the TXT query for name (a random
+// name under a tunnel domain) on port with txt, until stop is called.
+// When no DNS tunnel uses the port yet, the router listens there just for
+// the probe (with the same fallback to the server's own addresses) and
+// stops listening again at stop. hits reports how many queries for the
+// name arrived. A port the router cannot listen on returns an error.
+func (h *DNSHub) StartProbe(port int, name, txt string) (stop func(), hits func() int, err error) {
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return nil, nil, errors.New("dns router stopped")
+	}
+	p := &dnsProbe{txt: txt}
+	h.probes[name] = p
+	h.probePort[port]++
+	ln := h.listeners[port]
+	created := ln == nil
+	if created {
+		ln = newDNSListener(h, port)
+		h.listeners[port] = ln
+	}
+	h.mu.Unlock()
+	var once sync.Once
+	stop = func() {
+		once.Do(func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			delete(h.probes, name)
+			h.probePort[port]--
+			if h.probePort[port] > 0 {
+				return
+			}
+			delete(h.probePort, port)
+			for _, rs := range h.routes {
+				for _, r := range rs {
+					if r.Port == port {
+						return // a DNS tunnel uses the port
+					}
+				}
+			}
+			if l := h.listeners[port]; l != nil {
+				l.close()
+				delete(h.listeners, port)
+			}
+		})
+	}
+	hits = func() int {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return p.hits
+	}
+	if created {
+		ln.bind()
+		go ln.run()
+	} else {
+		// A router just started by SetRoutes may still be binding.
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if st := ln.status(); st.Mode != "" || st.Error != "" {
+				break
+			}
+		}
+	}
+	if st := ln.status(); st.Mode == "" {
+		stop()
+		msg := st.Error
+		if msg == "" {
+			msg = fmt.Sprintf("port %d: cannot listen", port)
+		}
+		return nil, nil, errors.New(msg)
+	}
+	return stop, hits, nil
+}
+
+// probeAnswer answers a query for a probe name (nil: not a probe name).
+func (h *DNSHub) probeAnswer(name string, msg []byte) []byte {
+	h.mu.Lock()
+	p := h.probes[name]
+	if p != nil {
+		p.hits++
+	}
+	h.mu.Unlock()
+	if p == nil {
+		return nil
+	}
+	var pr dnsmessage.Parser
+	hd, err := pr.Start(msg)
+	if err != nil {
+		return nil
+	}
+	q, err := pr.Question()
+	if err != nil {
+		return nil
+	}
+	hd.Response, hd.Authoritative, hd.RecursionAvailable, hd.RCode, hd.Truncated = true, true, false, dnsmessage.RCodeSuccess, false
+	b := dnsmessage.NewBuilder(nil, hd)
+	b.EnableCompression()
+	if b.StartQuestions() != nil || b.Question(q) != nil {
+		return nil
+	}
+	if q.Type == dnsmessage.TypeTXT {
+		if b.StartAnswers() != nil || b.TXTResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: 0},
+			dnsmessage.TXTResource{TXT: []string{p.txt}}) != nil {
+			return nil
+		}
+	}
+	out, err := b.Finish()
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func newDNSListener(h *DNSHub, port int) *dnsListener {
+	return &dnsListener{hub: h, port: port, conns: map[string]net.PacketConn{}, tcp: map[string]net.Listener{},
+		sessions: map[string]*dnsSession{}, stop: make(chan struct{})}
 }
 
 // Backend returns the loopback UDP port of an inbound's tunnel server (the
@@ -132,7 +260,7 @@ func (h *DNSHub) SetRoutes(engine string, rs []DNSRoute) {
 		}
 	}
 	for port, l := range h.listeners {
-		if _, ok := ports[port]; !ok {
+		if _, ok := ports[port]; !ok && h.probePort[port] == 0 {
 			l.close()
 			delete(h.listeners, port)
 		}
@@ -142,8 +270,7 @@ func (h *DNSHub) SetRoutes(engine string, rs []DNSRoute) {
 		sort.Slice(l, func(i, j int) bool { return len(l[i].Domain) > len(l[j].Domain) })
 		ln := h.listeners[port]
 		if ln == nil {
-			ln = &dnsListener{hub: h, port: port, conns: map[string]net.PacketConn{}, tcp: map[string]net.Listener{},
-				sessions: map[string]*dnsSession{}, stop: make(chan struct{})}
+			ln = newDNSListener(h, port)
 			h.listeners[port] = ln
 			go ln.run()
 		}
@@ -463,6 +590,10 @@ func (l *dnsListener) serveUDP(pc net.PacketConn) {
 		if !ok {
 			continue
 		}
+		if out := l.hub.probeAnswer(name, msg); out != nil {
+			_, _ = pc.WriteTo(out, src)
+			continue
+		}
 		r := l.route(name)
 		if r == nil {
 			if out := refused(msg); out != nil {
@@ -576,6 +707,12 @@ func (l *dnsListener) handleTCP(c net.Conn) {
 		name, _, ok := queryName(msg)
 		if !ok {
 			return
+		}
+		if out := l.hub.probeAnswer(name, msg); out != nil {
+			wmu.Lock()
+			_, _ = c.Write(append([]byte{byte(len(out) >> 8), byte(len(out))}, out...))
+			wmu.Unlock()
+			continue
 		}
 		rt := l.route(name)
 		if rt == nil {

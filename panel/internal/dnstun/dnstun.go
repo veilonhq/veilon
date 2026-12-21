@@ -212,6 +212,10 @@ func parentZone(ctx context.Context, domain string) (string, []string) {
 // query asks server for name/type and returns the answer section's values
 // (addresses or names) and the authority section's NS names.
 func query(ctx context.Context, server, name string, t dnsmessage.Type, rd bool) ([]string, []string, error) {
+	return queryWith(ctx, Exchanger, server, name, t, rd)
+}
+
+func queryWith(ctx context.Context, ex func(context.Context, string, []byte) ([]byte, error), server, name string, t dnsmessage.Type, rd bool) ([]string, []string, error) {
 	n, err := dnsmessage.NewName(strings.TrimSuffix(name, ".") + ".")
 	if err != nil {
 		return nil, nil, err
@@ -224,7 +228,7 @@ func query(ctx context.Context, server, name string, t dnsmessage.Type, rd bool)
 	if err != nil {
 		return nil, nil, err
 	}
-	resp, err := Exchanger(ctx, server, b)
+	resp, err := ex(ctx, server, b)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -264,13 +268,19 @@ func rrValue(r dnsmessage.Resource) string {
 		return strings.TrimSuffix(strings.ToLower(b.NS.String()), ".")
 	case *dnsmessage.CNAMEResource:
 		return strings.TrimSuffix(strings.ToLower(b.CNAME.String()), ".")
+	case *dnsmessage.TXTResource:
+		return strings.Join(b.TXT, "")
 	}
 	return ""
 }
 
 // exchange sends a query over UDP (TCP when the answer is truncated).
 func exchange(ctx context.Context, server string, q []byte) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	return exchangeT(ctx, server, q, 4*time.Second)
+}
+
+func exchangeT(ctx context.Context, server string, q []byte, wait time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "udp", server)
