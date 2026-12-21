@@ -28,7 +28,9 @@ import {
   engineOf,
   hasPort,
   hasUsers,
-  isSingbox,
+  mainOnly,
+  MIERU_MUX,
+  TT_UPSTREAMS,
   isTcpTls,
   isV2,
   tlsRequired,
@@ -417,10 +419,14 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
         if (hop) e.hop = t(hop);
         if (st.hop_ports.trim() && st.hop_interval !== 0 && !between(st.hop_interval, 5, 3600)) e.hopInterval = range(5, 3600);
       }
-      if (p === 'shadowtls') {
+      if (p === 'hysteria1') {
+        if (!between(st.up_mbps, 1, 100000)) e.up = range(1, 100000);
+        if (!between(st.down_mbps, 1, 100000)) e.down = range(1, 100000);
+      }
+      if (p === 'shadowtls' || p === 'shadowquic') {
         const h = st.handshake_server.trim();
         if (!h) e.handshake = t('form.required');
-        else if (!HOST.test(h) && !isIP(h)) e.handshake = t('inb.invalidHost');
+        else if (!HOST.test(h) && (p === 'shadowquic' || !isIP(h))) e.handshake = t('inb.invalidHost');
         if (!between(st.handshake_port, 1, 65535)) e.handshakePort = t('inb.portInvalid');
       }
       if (p === 'anytls' && st.padding_scheme.length) {
@@ -650,6 +656,16 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     if (p === 'hysteria') {
       if (st.obfs_password) reviewRows.push([t('inb.obfsPassword'), 'salamander']);
       if (st.up_mbps || st.down_mbps) reviewRows.push(['Mbps', `↑ ${st.up_mbps || '—'} · ↓ ${st.down_mbps || '—'}`]);
+    }
+    if (p === 'hysteria1') {
+      if (st.obfs_password) reviewRows.push([t('inb.obfsPassword'), 'xplus']);
+      reviewRows.push(['Mbps', `↑ ${st.up_mbps} · ↓ ${st.down_mbps}`]);
+    }
+    if (p === 'mieru') reviewRows.push([t('inb.mieruMux'), <span key="mx" className="ltr mono">{(st.multiplexing || 'MULTIPLEXING_LOW').replace('MULTIPLEXING_', '').toLowerCase()}</span>]);
+    if (p === 'trusttunnel') reviewRows.push([t('inb.ttUpstream'), t(`inb.tt.${st.upstream || 'both'}` as MessageKey)]);
+    if (p === 'shadowquic') {
+      reviewRows.push([t('inb.sqHandshake'), <span key="sq" className="ltr mono">{`${st.handshake_server}:${st.handshake_port || 443}`}</span>]);
+      reviewRows.push([t('inb.congestion'), st.congestion || 'bbr']);
     }
     if (p === 'hysteria') reviewRows.push([t('inb.hopPorts'), st.hop_ports.trim() ? <span className="ltr mono">{st.hop_ports}</span> : t('inb.hopOff')]);
     if (p === 'tuic') reviewRows.push([t('inb.congestion'), st.congestion || 'bbr']);
@@ -971,18 +987,18 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                 </Field>
               )}
 
-              {p === 'hysteria' && (
+              {(p === 'hysteria' || p === 'hysteria1') && (
                 <>
                   <div className={s.span2}>
-                    <Field label={t('inb.obfsPassword')} hint={t('inb.obfsHint')} optional>
+                    <Field label={t('inb.obfsPassword')} hint={t(p === 'hysteria1' ? 'inb.hy1ObfsHint' : 'inb.obfsHint')} optional>
                       <input className="input ltr mono" value={d.settings.obfs_password} onChange={(e) => patchS({ obfs_password: e.target.value })} autoComplete="off" spellCheck={false} />
                     </Field>
                   </div>
-                  <Field label={t('inb.upMbps')} hint={t('inb.mbpsHint')} error={err('up')}>
-                    <NumInput value={d.settings.up_mbps} onChange={(v) => patchS({ up_mbps: v })} min={0} max={100000} invalid={!!err('up')} />
+                  <Field label={t('inb.upMbps')} hint={t(p === 'hysteria1' ? 'inb.hy1MbpsHint' : 'inb.mbpsHint')} error={err('up')}>
+                    <NumInput value={d.settings.up_mbps} onChange={(v) => patchS({ up_mbps: v })} min={p === 'hysteria1' ? 1 : 0} max={100000} invalid={!!err('up')} />
                   </Field>
-                  <Field label={t('inb.downMbps')} hint={t('inb.mbpsHint')} error={err('down')}>
-                    <NumInput value={d.settings.down_mbps} onChange={(v) => patchS({ down_mbps: v })} min={0} max={100000} invalid={!!err('down')} />
+                  <Field label={t('inb.downMbps')} hint={t(p === 'hysteria1' ? 'inb.hy1MbpsHint' : 'inb.mbpsHint')} error={err('down')}>
+                    <NumInput value={d.settings.down_mbps} onChange={(v) => patchS({ down_mbps: v })} min={p === 'hysteria1' ? 1 : 0} max={100000} invalid={!!err('down')} />
                   </Field>
                 </>
               )}
@@ -1060,7 +1076,66 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                   </div>
                 </div>
               )}
-              {isSingbox(p) && nodes.length > 0 && <p className={`${s.span2} ${s.infoNote}`}>{t('inb.singboxMainOnly')}</p>}
+              {p === 'shadowquic' && (
+                <>
+                  <div className={s.span2}>
+                    <Field label={t('inb.sqHandshake')} hint={t('inb.sqHandshakeHint')} error={err('handshake')}>
+                      <input
+                        className="input ltr"
+                        value={d.settings.handshake_server}
+                        onChange={(e) => patchS({ handshake_server: e.target.value })}
+                        placeholder="www.cloudflare.com"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={!!err('handshake')}
+                      />
+                    </Field>
+                  </div>
+                  <Field label={t('inb.handshakePort')} error={err('handshakePort')}>
+                    <NumInput value={d.settings.handshake_port} onChange={(v) => patchS({ handshake_port: v })} min={1} max={65535} invalid={!!err('handshakePort')} />
+                  </Field>
+                  <Field label={t('inb.congestion')}>
+                    <Select<string>
+                      ltr
+                      mono
+                      value={d.settings.congestion || 'bbr'}
+                      onChange={(v) => patchS({ congestion: v as InboundSettings['congestion'] })}
+                      ariaLabel={t('inb.congestion')}
+                      options={TUIC_CONGESTIONS.map((m) => ({ value: m, label: m }))}
+                    />
+                  </Field>
+                  <p className={`${s.span2} ${s.infoNote}`}>{t('inb.sqNote')}</p>
+                </>
+              )}
+              {p === 'mieru' && (
+                <>
+                  <Field label={t('inb.mieruMux')} hint={t('inb.mieruMuxHint')}>
+                    <Select<string>
+                      ltr
+                      mono
+                      value={d.settings.multiplexing || 'MULTIPLEXING_LOW'}
+                      onChange={(v) => patchS({ multiplexing: v })}
+                      ariaLabel={t('inb.mieruMux')}
+                      options={MIERU_MUX.map((m) => ({ value: m, label: m.replace('MULTIPLEXING_', '').toLowerCase() }))}
+                    />
+                  </Field>
+                  <p className={`${s.span2} ${s.infoNote}`}>{t('inb.mieruNote')}</p>
+                </>
+              )}
+              {p === 'trusttunnel' && (
+                <>
+                  <Field label={t('inb.ttUpstream')} hint={t('inb.ttUpstreamHint')}>
+                    <Select<string>
+                      value={d.settings.upstream || 'both'}
+                      onChange={(v) => patchS({ upstream: v as InboundSettings['upstream'] })}
+                      ariaLabel={t('inb.ttUpstream')}
+                      options={TT_UPSTREAMS.map((m) => ({ value: m, label: t(`inb.tt.${m}` as MessageKey) }))}
+                    />
+                  </Field>
+                  <p className={`${s.span2} ${s.infoNote}`}>{t('inb.ttNote')}</p>
+                </>
+              )}
+              {mainOnly(p) && nodes.length > 0 && <p className={`${s.span2} ${s.infoNote}`}>{t('inb.engineMainOnly', { engine: engineName(engineOf(p)) })}</p>}
               {p === 'tuic' && (
                 <Field label={t('inb.congestion')}>
                   <Select<string>
@@ -1447,10 +1522,10 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
             <div className={s.formGrid}>
               <p className={`${s.span2} ${s.infoNote}`}>
                 <ShieldCheck size={16} aria-hidden="true" />
-                <span>{t(p === 'naive' ? 'inb.naiveTlsNote' : p === 'anytls' ? 'inb.anytlsTlsNote' : 'inb.quicTlsNote')}</span>
+                <span>{t(p === 'naive' ? 'inb.naiveTlsNote' : p === 'anytls' ? 'inb.anytlsTlsNote' : p === 'hysteria1' ? 'inb.hy1TlsNote' : p === 'trusttunnel' ? 'inb.ttTlsNote' : 'inb.quicTlsNote')}</span>
               </p>
               <div className={s.span2}>
-                <Field label={t('inb.quicCert')} hint={p === 'naive' ? t('inb.naiveCertHint') : t('inb.quicCertHint')} error={err('cert')}>
+                <Field label={t('inb.quicCert')} hint={p === 'naive' ? t('inb.naiveCertHint') : p === 'trusttunnel' ? t('inb.ttCertHint') : t('inb.quicCertHint')} error={err('cert')}>
                   <Select<number>
                     value={d.tls?.cert_id ?? 0}
                     onChange={(v) => {
@@ -1470,7 +1545,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
               <Field label={t('inb.sni')} hint={d.tls?.cert_id || p === 'naive' ? undefined : t('inb.sniDefault')} optional>
                 <input className="input ltr" value={d.tls?.sni ?? ''} onChange={(e) => patchTls({ sni: e.target.value })} placeholder={d.tls?.cert_id || p === 'naive' ? '' : 'www.bing.com'} />
               </Field>
-              {!isTcpTls(p) && (
+              {!isTcpTls(p) && p !== 'trusttunnel' && (
                 <Field label={t('inb.fingerprint')}>
                   <Select<string> ltr mono value={d.tls?.fingerprint || 'chrome'} onChange={(v) => patchTls({ fingerprint: v })} ariaLabel={t('inb.fingerprint')} options={FPS.map((f) => ({ value: f, label: f }))} />
                 </Field>

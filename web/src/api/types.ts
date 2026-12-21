@@ -46,7 +46,7 @@ export interface LoginResponse {
   admin: Admin;
 }
 
-export type EngineName = 'xray' | 'sing-box' | 'mtg' | 'amneziawg';
+export type EngineName = 'xray' | 'sing-box' | 'mtg' | 'amneziawg' | 'mihomo' | 'trusttunnel';
 
 export interface CoreInfo {
   name: EngineName | string;
@@ -301,7 +301,11 @@ export type Protocol =
   | 'mtproto'
   | 'shadowtls'
   | 'anytls'
-  | 'naive';
+  | 'naive'
+  | 'hysteria1'
+  | 'mieru'
+  | 'shadowquic'
+  | 'trusttunnel';
 export type Network = 'tcp' | 'ws' | 'grpc' | 'httpupgrade' | 'xhttp' | 'kcp';
 /** informational network of non-v2 protocols */
 export type InfoNetwork = Network | 'udp' | 'quic' | 'h2' | 'tun' | 'tcp,udp';
@@ -347,11 +351,15 @@ export interface InboundSettings {
   hop_ports: string;
   /** hysteria: seconds between client hops (0 = client default) */
   hop_interval: number;
-  /** shadowtls: the TLS 1.3 site whose handshake is borrowed */
+  /** shadowtls / shadowquic: the TLS 1.3 / QUIC site whose handshake is borrowed */
   handshake_server: string;
   handshake_port: number;
   /** anytls: padding scheme lines ([] = sing-box default) */
   padding_scheme: string[];
+  /** mieru: client multiplexing level */
+  multiplexing?: string;
+  /** trusttunnel: http2, http3 or both */
+  upstream?: '' | 'http2' | 'http3' | 'both';
 }
 export type Security = 'none' | 'tls' | 'reality';
 

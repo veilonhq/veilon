@@ -20,6 +20,10 @@ const META: Record<Protocol, { code: string; a: string; b: string; shape: Shape 
   shadowtls: { code: 'ST', a: 'var(--violet)', b: 'var(--accent)', shape: 'orbit' },
   anytls: { code: 'AT', a: 'var(--accent)', b: 'var(--danger)', shape: 'orbit' },
   naive: { code: 'NV', a: 'var(--warn)', b: 'var(--violet)', shape: 'orbit' },
+  hysteria1: { code: 'H1', a: 'var(--warn)', b: 'var(--danger)', shape: 'wave' },
+  shadowquic: { code: 'SQ', a: 'var(--violet)', b: 'var(--info)', shape: 'wave' },
+  trusttunnel: { code: 'TT', a: 'var(--info)', b: 'var(--accent)', shape: 'orbit' },
+  mieru: { code: 'MI', a: 'var(--danger)', b: 'var(--violet)', shape: 'orbit' },
 };
 
 export const protoColor = (p: string) => META[p as Protocol]?.a ?? 'var(--accent)';

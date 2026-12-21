@@ -3,8 +3,8 @@ import type { EngineName, InboundInput, InboundSettings, Network, Protocol, Secu
 /** Protocol groups shown in the inbound wizard (order matters). */
 export const PROTOCOL_GROUPS: { id: 'proxy' | 'stealth' | 'quic' | 'vpn' | 'utility'; protocols: Protocol[] }[] = [
   { id: 'proxy', protocols: ['vless', 'vmess', 'trojan', 'shadowsocks'] },
-  { id: 'stealth', protocols: ['shadowtls', 'anytls', 'naive'] },
-  { id: 'quic', protocols: ['hysteria', 'tuic', 'masque'] },
+  { id: 'stealth', protocols: ['shadowtls', 'anytls', 'naive', 'trusttunnel', 'mieru'] },
+  { id: 'quic', protocols: ['hysteria', 'tuic', 'masque', 'shadowquic', 'hysteria1'] },
   { id: 'vpn', protocols: ['wireguard', 'amneziawg', 'tun'] },
   { id: 'utility', protocols: ['http', 'mixed', 'socks', 'tunnel', 'mtproto'] },
 ];
@@ -30,17 +30,23 @@ export const PROTO_NAME: Record<Protocol, string> = {
   shadowtls: 'ShadowTLS',
   anytls: 'AnyTLS',
   naive: 'NaiveProxy',
+  hysteria1: 'Hysteria v1',
+  mieru: 'Mieru',
+  shadowquic: 'ShadowQUIC',
+  trusttunnel: 'TrustTunnel',
 };
 
 export const protoName = (p: string) => PROTO_NAME[p as Protocol] ?? p;
 
 /** Short protocol tag for compact cards. */
-const PROTO_SHORT: Partial<Record<Protocol, string>> = { shadowsocks: 'SS', hysteria: 'HY2', wireguard: 'WG', amneziawg: 'AWG', mtproto: 'MTP', shadowtls: 'STLS', anytls: 'ANY', naive: 'NAIVE' };
+const PROTO_SHORT: Partial<Record<Protocol, string>> = { shadowsocks: 'SS', hysteria: 'HY2', wireguard: 'WG', amneziawg: 'AWG', mtproto: 'MTP', shadowtls: 'STLS', anytls: 'ANY', naive: 'NAIVE', hysteria1: 'HY1', shadowquic: 'SQ', trusttunnel: 'TT' };
 export const protoShort = (p: string) => PROTO_SHORT[p as Protocol] ?? p.toUpperCase();
 
 /** The process that serves a protocol; mirrors inbounds.Engine on the server. */
 export function engineOf(p: Protocol): EngineName {
-  if (p === 'tuic' || p === 'shadowtls' || p === 'anytls' || p === 'naive') return 'sing-box';
+  if (p === 'tuic' || p === 'shadowtls' || p === 'anytls' || p === 'naive' || p === 'hysteria1') return 'sing-box';
+  if (p === 'mieru' || p === 'shadowquic') return 'mihomo';
+  if (p === 'trusttunnel') return 'trusttunnel';
   if (p === 'mtproto') return 'mtg';
   if (p === 'amneziawg') return 'amneziawg';
   return 'xray';
@@ -51,9 +57,11 @@ export const ENGINE_NAME: Record<string, string> = {
   'sing-box': 'sing-box',
   mtg: 'mtg',
   amneziawg: 'AmneziaWG',
+  mihomo: 'mihomo',
+  trusttunnel: 'TrustTunnel',
 };
 export const engineName = (e: string) => ENGINE_NAME[e] ?? e;
-export const ENGINES: EngineName[] = ['xray', 'sing-box', 'mtg', 'amneziawg'];
+export const ENGINES: EngineName[] = ['xray', 'sing-box', 'mtg', 'amneziawg', 'mihomo', 'trusttunnel'];
 /**
  * Engines whose status the UI shows (dashboard core card, logs picker).
  * The other engines still run in the backend; they are only hidden here.
@@ -65,9 +73,15 @@ export const isQuic = (p: Protocol) => p === 'hysteria' || p === 'tuic' || p ===
 /** TLS with a panel certificate but over TCP (sing-box): AnyTLS, NaiveProxy. */
 export const isTcpTls = (p: Protocol) => p === 'anytls' || p === 'naive';
 /** Always TLS with a panel certificate (mirrors the server's TLSRequired). */
-export const tlsRequired = (p: Protocol) => isQuic(p) || isTcpTls(p);
+export const tlsRequired = (p: Protocol) => isQuic(p) || isTcpTls(p) || p === 'hysteria1' || p === 'trusttunnel';
 /** sing-box protocols run on the main server only. */
 export const isSingbox = (p: Protocol) => engineOf(p) === 'sing-box';
+/** Protocols served by sing-box, mihomo or the TrustTunnel endpoint: main server only. */
+export const mainOnly = (p: Protocol) => ['sing-box', 'mihomo', 'trusttunnel'].includes(engineOf(p));
+/** Mieru client multiplexing levels (mirrors inbounds.MieruMultiplexing). */
+export const MIERU_MUX = ['MULTIPLEXING_OFF', 'MULTIPLEXING_LOW', 'MULTIPLEXING_MIDDLE', 'MULTIPLEXING_HIGH'];
+/** TrustTunnel HTTP versions (mirrors inbounds.TTUpstreams). */
+export const TT_UPSTREAMS = ['http2', 'http3', 'both'] as const;
 /** ShadowTLS inner Shadowsocks 2022 ciphers (multi-user). */
 export const STLS_METHODS = ['2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm'];
 /** sing-box's default AnyTLS padding scheme (what an empty scheme means). */
@@ -118,7 +132,15 @@ export function transportsOf(d: Pick<InboundInput, 'protocol' | 'network' | 'tls
     case 'shadowtls':
     case 'anytls':
     case 'naive':
+    case 'mieru':
       return { tcp: true, udp: false };
+    case 'hysteria1':
+    case 'shadowquic':
+      return { tcp: false, udp: true };
+    case 'trusttunnel': {
+      const u = s?.upstream || 'both';
+      return { tcp: u !== 'http3', udp: u !== 'http2' };
+    }
     case 'tunnel': {
       const n = s?.tunnel_network || 'tcp';
       return { tcp: n.includes('tcp'), udp: n.includes('udp') };
@@ -165,6 +187,8 @@ export const emptySettings = (): InboundSettings => ({
   handshake_server: '',
   handshake_port: 0,
   padding_scheme: [],
+  multiplexing: '',
+  upstream: '',
 });
 
 /** Fill settings fields an older server (or a partial object) may lack. */
@@ -189,6 +213,9 @@ export function portHint(p: Protocol): string {
     case 'shadowtls':
     case 'anytls':
     case 'naive':
+    case 'trusttunnel':
+    case 'hysteria1':
+    case 'shadowquic':
       return '443';
     case 'wireguard':
       return '51820';
@@ -306,6 +333,14 @@ export function inboundDefaults(p: Protocol): InboundInput {
       return { ...base, security: 'tls', tls: quicTls([]) };
     case 'naive':
       return { ...base, security: 'tls', tls: quicTls(['h2', 'http/1.1']) };
+    case 'hysteria1':
+      return { ...base, security: 'tls', tls: quicTls(['hysteria']), settings: st({ up_mbps: 100, down_mbps: 100 }) };
+    case 'trusttunnel':
+      return { ...base, security: 'tls', tls: quicTls([]), settings: st({ upstream: 'both' }) };
+    case 'mieru':
+      return { ...base, settings: st({ multiplexing: 'MULTIPLEXING_LOW' }) };
+    case 'shadowquic':
+      return { ...base, settings: st({ handshake_server: 'www.cloudflare.com', handshake_port: 443, congestion: 'bbr' }) };
     default:
       return base;
   }
