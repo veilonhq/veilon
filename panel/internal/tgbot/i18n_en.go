@@ -1137,7 +1137,7 @@ var enCatalog = map[string]string{
 	"کلاینت: اپ یا CLI برنامه SlipNet، یا slipstream-client.":                                              "Clients: the SlipNet app or CLI, or slipstream-client.",
 	"در مقایسه با پروتکل های معمولی کند است.":                                                              "Slow compared to normal protocols.",
 	"دامنه ای با رکورد NS لازم است، پورت UDP 53 باید باز باشد و پروکسی کلادفلر برای میزبان NS خاموش باشد.": "Needs a domain with NS delegation, UDP port 53 open and the Cloudflare proxy off for the NS host.",
-	"پنل باید با root اجرا شود تا روی پورت 53 گوش دهد.":                                                    "The panel must run as root to listen on port 53.",
-	"فقط روی سرور اصلی؛ روی نود ها اجرا نمی شود.":                                                          "Main server only; cannot run on nodes.",
-	"🚧 <b>محدودیت های این پروتکل</b>":                                                                      "🚧 <b>Limits of this protocol</b>",
+	"پنل خودش روی پورت 53 گوش می دهد و root لازم نیست. اگر شنونده محلی systemd-resolved روی سرور باشد، تونل کنار آن هم کار می کند؛ برای خاموش کردنش روی سرور اجرا کنید: sudo veilon dns-stub off": "The panel listens on port 53 itself; no root needed. If systemd-resolved's local stub is on the server the tunnel works next to it; to switch the stub off, run on the server: sudo veilon dns-stub off",
+	"فقط روی سرور اصلی؛ روی نود ها اجرا نمی شود.": "Main server only; cannot run on nodes.",
+	"🚧 <b>محدودیت های این پروتکل</b>":             "🚧 <b>Limits of this protocol</b>",
 }

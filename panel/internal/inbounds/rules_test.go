@@ -75,7 +75,7 @@ func TestWizardRulesMatchNormalize(t *testing.T) {
 // has a fixed name the screens translate.
 func TestLimits(t *testing.T) {
 	known := map[string]bool{"no_speed_limit": true, "h3_counted_late": true, "ipv4_only": true, "tcp_only": true, "no_share_link": true,
-		"no_client_ip": true, "client_slipnet": true, "client_slipnet_slipstream": true, "slow": true, "needs_ns": true, "needs_root": true, "main_only": true}
+		"no_client_ip": true, "client_slipnet": true, "client_slipnet_slipstream": true, "slow": true, "needs_ns": true, "port53": true, "main_only": true}
 	for _, p := range Protocols {
 		for _, id := range Limits(p) {
 			if !known[id] {

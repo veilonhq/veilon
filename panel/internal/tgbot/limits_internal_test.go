@@ -19,7 +19,7 @@ func TestLimitsBlock(t *testing.T) {
 	if b := limitsBlock("dnstt", "", ""); !strings.Contains(b, "SlipNet") || strings.Contains(b, "slipstream-client") {
 		t.Errorf("dnstt: %s", b)
 	}
-	for _, id := range []string{"no_speed_limit", "h3_counted_late", "ipv4_only", "tcp_only", "no_share_link", "no_client_ip", "client_slipnet", "client_slipnet_slipstream", "slow", "needs_ns", "needs_root", "main_only"} {
+	for _, id := range []string{"no_speed_limit", "h3_counted_late", "ipv4_only", "tcp_only", "no_share_link", "no_client_ip", "client_slipnet", "client_slipnet_slipstream", "slow", "needs_ns", "port53", "main_only"} {
 		if limitText(id) == id {
 			t.Errorf("no text for %s", id)
 		}

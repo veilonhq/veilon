@@ -489,6 +489,10 @@ const fa = {
   "inb.proto.mieru": "ترافیک TCP رمز شده و تصادفی نما، بدون اثر انگشت TLS",
   "inb.proto.shadowquic": "QUIC با دست دهی یک سایت واقعی HTTP/3؛ بدون گواهی",
   "inb.proto.trusttunnel": "تونل HTTP/2 و HTTP/3 که شبیه یک سایت معمولی است",
+  "inb.proto.dnstt": "تونل روی پرسش های DNS وقتی فقط DNS باز است",
+  "inb.proto.noizdns": "dnstt با ترافیک DNS که سخت تر فیلتر می شود",
+  "inb.proto.slipstream": "QUIC درون پرسش های DNS",
+  "inb.proto.vaydns": "تونل DNS بهینه شده برای سرعت",
   "inb.hy1ObfsHint": "مبهم سازی xplus؛ خالی = خاموش",
   "inb.hy1MbpsHint": "Hysteria v1 سرعت واقعی می خواهد (۱ تا ۱۰۰۰۰۰)",
   "inb.hy1TlsNote": "Hysteria v1 همیشه روی TLS است (QUIC، ALPN: hysteria).",
@@ -1739,7 +1743,7 @@ const fa = {
   "lim.client_slipnet_slipstream": "کلاینت: اپ یا CLI برنامه SlipNet، یا slipstream-client.",
   "lim.slow": "در مقایسه با پروتکل های معمولی کند است.",
   "lim.needs_ns": "دامنه ای با رکورد NS لازم است، پورت UDP 53 باید باز باشد و پروکسی کلادفلر برای میزبان NS خاموش باشد.",
-  "lim.needs_root": "پنل باید با root اجرا شود تا روی پورت 53 گوش دهد.",
+  "lim.port53": "پنل خودش روی پورت 53 گوش می دهد و root لازم نیست. اگر شنونده محلی systemd-resolved روی سرور باشد، تونل کنار آن هم کار می کند؛ برای خاموش کردنش روی سرور اجرا کنید: sudo veilon dns-stub off",
   "lim.main_only": "فقط روی سرور اصلی؛ روی نود ها اجرا نمی شود.",
 } as const;
 

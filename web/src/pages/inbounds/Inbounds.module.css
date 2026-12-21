@@ -1511,3 +1511,9 @@
 .dnsNote.dnsShared {
   color: var(--text-2);
 }
+
+/* The limits box under the protocol cards: keep it clear of them (the
+ * review step already spaces it by the column gap). */
+.protoTiles + .limBox {
+  margin-top: 16px;
+}

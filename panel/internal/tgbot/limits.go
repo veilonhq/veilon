@@ -25,8 +25,8 @@ func limitText(id string) string {
 		return T("در مقایسه با پروتکل های معمولی کند است.")
 	case "needs_ns":
 		return T("دامنه ای با رکورد NS لازم است، پورت UDP 53 باید باز باشد و پروکسی کلادفلر برای میزبان NS خاموش باشد.")
-	case "needs_root":
-		return T("پنل باید با root اجرا شود تا روی پورت 53 گوش دهد.")
+	case "port53":
+		return T("پنل خودش روی پورت 53 گوش می دهد و root لازم نیست. اگر شنونده محلی systemd-resolved روی سرور باشد، تونل کنار آن هم کار می کند؛ برای خاموش کردنش روی سرور اجرا کنید: sudo veilon dns-stub off")
 	case "main_only":
 		return T("فقط روی سرور اصلی؛ روی نود ها اجرا نمی شود.")
 	}

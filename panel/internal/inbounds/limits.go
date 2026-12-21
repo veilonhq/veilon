@@ -17,9 +17,9 @@ func Limits(protocol string) []string {
 	case ShadowQUIC:
 		out = []string{"no_share_link"}
 	case DNSTT, NoizDNS, VayDNS:
-		out = []string{"no_client_ip", "no_speed_limit", "client_slipnet", "slow", "needs_ns", "needs_root"}
+		out = []string{"no_client_ip", "no_speed_limit", "client_slipnet", "slow", "needs_ns", "port53"}
 	case Slipstream:
-		out = []string{"no_client_ip", "no_speed_limit", "client_slipnet_slipstream", "slow", "needs_ns", "needs_root"}
+		out = []string{"no_client_ip", "no_speed_limit", "client_slipnet_slipstream", "slow", "needs_ns", "port53"}
 	}
 	switch protocol {
 	case Hysteria1, Mieru, ShadowQUIC, TrustTunnel, DNSTT, NoizDNS, Slipstream, VayDNS:

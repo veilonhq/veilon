@@ -490,6 +490,10 @@ const en: Record<MessageKey, string> = {
   "inb.proto.mieru": "Random-looking encrypted TCP traffic with no TLS fingerprint",
   "inb.proto.shadowquic": "QUIC that borrows a real HTTP/3 site's handshake; no certificate",
   "inb.proto.trusttunnel": "HTTP/2 and HTTP/3 tunnel that looks like a normal website",
+  "inb.proto.dnstt": "Tunnel over DNS queries when only DNS gets through",
+  "inb.proto.noizdns": "dnstt with DNS traffic that is harder to filter",
+  "inb.proto.slipstream": "QUIC carried inside DNS queries",
+  "inb.proto.vaydns": "DNS tunnel tuned for speed",
   "inb.hy1ObfsHint": "xplus obfuscation; empty = off",
   "inb.hy1MbpsHint": "Hysteria v1 needs real speeds (1-100000)",
   "inb.hy1TlsNote": "Hysteria v1 always runs over TLS (QUIC, ALPN: hysteria).",
@@ -1740,7 +1744,7 @@ const en: Record<MessageKey, string> = {
   "lim.client_slipnet_slipstream": "Clients: the SlipNet app or CLI, or slipstream-client.",
   "lim.slow": "Slow compared to normal protocols.",
   "lim.needs_ns": "Needs a domain with NS delegation, UDP port 53 open and the Cloudflare proxy off for the NS host.",
-  "lim.needs_root": "The panel must run as root to listen on port 53.",
+  "lim.port53": "The panel listens on port 53 itself; no root needed. If systemd-resolved's local stub is on the server the tunnel works next to it; to switch the stub off, run on the server: sudo veilon dns-stub off",
   "lim.main_only": "Main server only; cannot run on nodes.",
 };
 

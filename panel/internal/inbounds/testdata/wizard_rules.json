@@ -74,7 +74,7 @@
         "client_slipnet",
         "slow",
         "needs_ns",
-        "needs_root",
+        "port53",
         "main_only"
       ]
     },
@@ -214,7 +214,7 @@
         "client_slipnet",
         "slow",
         "needs_ns",
-        "needs_root",
+        "port53",
         "main_only"
       ]
     },
@@ -309,7 +309,7 @@
         "client_slipnet_slipstream",
         "slow",
         "needs_ns",
-        "needs_root",
+        "port53",
         "main_only"
       ]
     },
@@ -451,7 +451,7 @@
         "client_slipnet",
         "slow",
         "needs_ns",
-        "needs_root",
+        "port53",
         "main_only"
       ]
     },
