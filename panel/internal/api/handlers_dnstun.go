@@ -185,7 +185,8 @@ func (s *Server) dnsTunnelPort(w http.ResponseWriter, r *http.Request, a *db.Adm
 	}
 	veilon := s.DNSHub != nil && s.DNSHub.Listening(port)
 	st := dnstun.Probe(port, veilon)
-	resp := map[string]any{"port": st.Port, "state": st.State, "holders": st.Holders, "resolved": st.Resolved, "stub_off": st.StubOff}
+	resp := map[string]any{"port": st.Port, "state": st.State, "holders": st.Holders, "resolved": st.Resolved, "stub_off": st.StubOff,
+		"can_switch": st.CanSwitch, "stub_command": st.StubCommand}
 	if s.DNSHub != nil {
 		for _, l := range s.DNSHub.Status() {
 			if l.Port == port {

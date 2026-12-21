@@ -772,3 +772,20 @@ func hasButtonLike(c call, text string) bool {
 	}
 	return false
 }
+
+// TestDNSStubNeedsRoot: a panel without root reports the command to run and
+// refuses the switch with needs_root (the installer's own-user service).
+func TestDNSStubNeedsRoot(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root")
+	}
+	r := newWizRig(t)
+	st, raw := r.srv.Do(context.Background(), r.root(), "GET", "/dns-tunnel/port?port=65001", nil)
+	if st != 200 || !strings.Contains(string(raw), `"can_switch":false`) || !strings.Contains(string(raw), `"stub_command":"sudo veilon dns-stub off"`) {
+		t.Fatalf("port %d %s", st, raw)
+	}
+	st, raw = r.srv.Do(context.Background(), r.root(), "POST", "/dns-tunnel/stub", map[string]string{"action": "disable"})
+	if st != 409 || !strings.Contains(string(raw), "needs_root") {
+		t.Fatalf("stub %d %s", st, raw)
+	}
+}

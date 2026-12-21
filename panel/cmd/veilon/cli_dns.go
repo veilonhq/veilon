@@ -21,6 +21,15 @@ func cmdDNSStub(args []string) error {
 	switch action {
 	case "status":
 		st := dnstun.Probe(53, false)
+		if st.State == "busy" && len(st.Holders) > 0 {
+			ours := true
+			for _, h := range st.Holders {
+				ours = ours && h.Process == "veilon"
+			}
+			if ours {
+				st.State = "veilon (the panel's DNS router)"
+			}
+		}
 		fmt.Printf("systemd-resolved running: %v\nstub listener switched off by Veilon: %v\nport 53: %s\n", st.Resolved, st.StubOff, st.State)
 		for _, h := range st.Holders {
 			fmt.Printf("  %s %s %s\n", h.Proto, h.Address, h.Process)
