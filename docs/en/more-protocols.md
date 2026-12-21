@@ -56,3 +56,14 @@ Links: `hysteria://`, plus sing-box and Clash. Prefer Hysteria 2 for new users.
 - **Self-signed certificates:** new automatic self-signed certificates are marked as their own CA so the TrustTunnel apps accept them. Links of the other protocols still pin the certificate or skip verification, so their clients are not affected. Existing certificates are not changed.
 - **Listen address:** an empty listen address means all IPv4 addresses for TrustTunnel (`0.0.0.0`); set `::` to listen on IPv6 too. Mieru and ShadowQUIC listen on IPv4 and IPv6.
 - **Mieru over UDP** is not offered yet (it needs a newer mihomo).
+
+## Limits at a glance
+
+The panel shows these when you pick the protocol, on the review step, on the inbound card (the **Limits** button) and in the Telegram bot.
+
+| Protocol | Limit |
+|---|---|
+| TrustTunnel | per-user speed limits do not apply; over HTTP/3 traffic is counted when the connection closes, so data limits may react late; IPv4 only unless the listen address is `::` |
+| Mieru | TCP only for now; UDP later |
+| ShadowQUIC | no share link; Clash subscription only |
+| Hysteria v1, Mieru, ShadowQUIC, TrustTunnel | main server only, not on nodes |

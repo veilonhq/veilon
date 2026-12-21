@@ -77,8 +77,12 @@ A dnstt profile also works on a NoizDNS inbound and the other way round, since t
 
 ## Limits
 
+The panel shows these when you pick the protocol, on the review step, on the inbound card (the **Limits** button) and in the Telegram bot.
+
 - **No IP limit, IP log or IP blocking:** the server never sees the user's IP (the resolver asks on the user's behalf), so these do not apply to DNS tunnel inbounds. Traffic counting, data caps, expiry and enabling or disabling users work as usual.
 - **Speed limits do not apply** to DNS tunnels.
+- **Clients:** the SlipNet app or its CLI only; Slipstream also works with `slipstream-client`.
+- **Setup:** needs a domain with NS delegation, UDP port 53 open (TCP 53 too is best) and the Cloudflare proxy off for the NS host.
 - **Root for port 53:** the panel must run as root (the installer's default) to listen on port 53 and to switch off systemd-resolved's local listener.
 - **Main server only**, not on nodes.
 - **Slow by nature:** expect much lower speeds than other protocols; good for messaging and browsing when nothing else gets through.
