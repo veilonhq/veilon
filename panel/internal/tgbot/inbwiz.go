@@ -236,6 +236,8 @@ func portHint(p string) int {
 	case inbounds.VLESS, inbounds.Trojan, inbounds.Hysteria, inbounds.TUIC, inbounds.Masque, inbounds.ShadowTLS, inbounds.AnyTLS, inbounds.Naive,
 		inbounds.Hysteria1, inbounds.ShadowQUIC, inbounds.TrustTunnel:
 		return 443
+	case inbounds.DNSTT, inbounds.NoizDNS, inbounds.Slipstream, inbounds.VayDNS:
+		return inbounds.DNSTunnelDefaultPort
 	case inbounds.WireGuard:
 		return 51820
 	case inbounds.AmneziaWG:
@@ -597,6 +599,113 @@ func init() {
 			show: func(w *wizState) string { return ttUpLabel(w.In.Settings.Upstream) },
 			opts: func(_ *req, w *wizState) []wopt {
 				return choice(w.In.Settings.Upstream, w.done("ttup"), inbounds.TTUpstreams, ttUpLabel, func(w *wizState, s string) { w.In.Settings.Upstream = s })
+			}},
+		{key: "dnsdom", title: T("دامنه تونل"),
+			when: func(w *wizState) bool { return inbounds.IsDNSTunnel(w.p()) },
+			hint: func(w *wizState) string {
+				return T("زیر دامنه ای از دامنه خودتان که به این سرور سپرده می شود را بفرستید، مثل t.example.com. هر چه کوتاه تر باشد داده بیشتری در هر پرسش جا می شود. هر تونل DNS دامنه جدای خود را می خواهد.")
+			},
+			show: func(w *wizState) string { return w.In.Settings.Domain },
+			input: func(_ *req, w *wizState, text string) string {
+				d := inbounds.NormalizeDomain(text)
+				if inbounds.ParentDomain(d) == "" || strings.ContainsAny(d, " /:") {
+					return T("⚠️ یک زیر دامنه بفرستید، مثل t.example.com.")
+				}
+				w.In.Settings.Domain = d
+				return ""
+			}},
+		{key: "nshost", title: T("میزبان نام سرور (NS)"),
+			when: func(w *wizState) bool { return inbounds.IsDNSTunnel(w.p()) },
+			hint: func(w *wizState) string {
+				return T("نامی که رکورد NS دامنه تونل به آن اشاره می کند؛ رکورد A آن به IP این سرور می رود. باید بیرون از دامنه تونل باشد. چند تونل می توانند یک میزبان NS داشته باشند.")
+			},
+			show: func(w *wizState) string { return w.In.Settings.NSHost },
+			opts: func(_ *req, w *wizState) []wopt {
+				ns := inbounds.SuggestNSHost(w.In.Settings.Domain)
+				if ns == "" {
+					return nil
+				}
+				return []wopt{sugg(T("پیشنهاد: ")+ns, func(w *wizState) { w.In.Settings.NSHost = ns })}
+			},
+			input: func(_ *req, w *wizState, text string) string {
+				d := inbounds.NormalizeDomain(text)
+				if !strings.Contains(d, ".") || strings.ContainsAny(d, " /:") || inbounds.InDomain(d, w.In.Settings.Domain) {
+					return T("⚠️ یک نام میزبان بیرون از دامنه تونل بفرستید، مثل ns.example.com.")
+				}
+				w.In.Settings.NSHost = d
+				return ""
+			}},
+		{key: "dnskey", title: T("کلید سرور (Noise)"),
+			when: func(w *wizState) bool { return inbounds.DNSTunnelKeys(w.p()) },
+			hint: func(w *wizState) string {
+				return T("کلید خصوصی ۶۴ رقمی هگز خودتان را بفرستید، یا بگذارید پنل بسازد. کلید عمومی در لینک کاربران می آید.")
+			},
+			show: func(w *wizState) string {
+				if w.In.Settings.PrivateKey == "" {
+					return T("ساخت خودکار")
+				}
+				pub, _ := inbounds.NoisePublicKey(w.In.Settings.PrivateKey)
+				return T("کلید عمومی ") + cut(pub, 16)
+			},
+			opts: func(*req, *wizState) []wopt {
+				return []wopt{sugg(T("🎲 ساخت خودکار"), func(w *wizState) { w.In.Settings.PrivateKey = "" })}
+			},
+			input: func(_ *req, w *wizState, text string) string {
+				k := strings.ToLower(strings.TrimSpace(text))
+				if _, err := inbounds.NoisePublicKey(k); err != nil {
+					return T("⚠️ کلید باید ۶۴ رقم هگز باشد.")
+				}
+				w.In.Settings.PrivateKey = k
+				return ""
+			}},
+		{key: "dnsmtu", title: T("بیشترین اندازه پاسخ DNS"),
+			when: func(w *wizState) bool { return inbounds.DNSTunnelKeys(w.p()) },
+			hint: func(w *wizState) string {
+				return T("عددی از ۲۵۶ تا ۴۰۹۶ بفرستید. ۱۲۳۲ برای بیشتر ریزالور ها مناسب است؛ اگر وصل نمی شود کمترش کنید.")
+			},
+			show: func(w *wizState) string { return fa(strconv.Itoa(w.In.Settings.MTU)) },
+			opts: func(*req, *wizState) []wopt {
+				return []wopt{sugg(T("پیش فرض: ")+fa("1232"), func(w *wizState) { w.In.Settings.MTU = 1232 })}
+			},
+			input: func(_ *req, w *wizState, text string) string {
+				return numIn(text, 256, 4096, func(n int) { w.In.Settings.MTU = n })
+			}},
+		{key: "vayrec", title: T("نوع رکورد (VayDNS)"),
+			when: func(w *wizState) bool { return w.p() == inbounds.VayDNS },
+			hint: func(w *wizState) string {
+				return T("نوع رکوردی که داده در پاسخ ها با آن می آید. TXT بیشترین جا را دارد؛ اگر ریزالور شبکه TXT را می بندد نوع دیگری را امتحان کنید.")
+			},
+			show: func(w *wizState) string { return strings.ToUpper(w.In.Settings.RecordType) },
+			opts: func(_ *req, w *wizState) []wopt {
+				return choice(w.In.Settings.RecordType, w.done("vayrec"), inbounds.VayDNSRecordTypes, strings.ToUpper, func(w *wizState, s string) { w.In.Settings.RecordType = s })
+			}},
+		{key: "resolv", title: T("ریزالور های لینک"),
+			when: func(w *wizState) bool { return inbounds.IsDNSTunnel(w.p()) },
+			hint: func(w *wizState) string {
+				return T("ریزالور های IPv4 که لینک کاربران با آن ها شروع می شود (با فاصله یا ویرگول جدا). کاربران در اپ SlipNet می توانند ریزالور هایی که در شبکه خودشان کار می کنند را پیدا کنند.")
+			},
+			show: func(w *wizState) string { return joinList(w.In.Settings.Resolvers) },
+			opts: func(*req, *wizState) []wopt {
+				return []wopt{sugg(T("پیش فرض: ")+"8.8.8.8, 1.1.1.1", func(w *wizState) {
+					w.In.Settings.Resolvers = append([]string(nil), inbounds.DNSResolverDefault...)
+				})}
+			},
+			input: func(_ *req, w *wizState, text string) string {
+				l := wizList(text)
+				for _, x := range l {
+					h := x
+					if hh, _, err := net.SplitHostPort(x); err == nil {
+						h = hh
+					}
+					if ip := net.ParseIP(h); ip == nil || ip.To4() == nil {
+						return T("⚠️ نشانی IPv4 بفرستید، مثل 8.8.8.8 یا 8.8.8.8:53.")
+					}
+				}
+				if len(l) == 0 || len(l) > 16 {
+					return T("⚠️ ۱ تا ۱۶ ریزالور بفرستید.")
+				}
+				w.In.Settings.Resolvers = l
+				return ""
 			}},
 		{key: "hs", title: T("سرور دست دهی"),
 			when: func(w *wizState) bool { return w.p() == inbounds.ShadowTLS || w.p() == inbounds.ShadowQUIC },

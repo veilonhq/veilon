@@ -45,14 +45,18 @@ type inbound struct {
 		HopInterval     int    `json:"hop_interval"`
 		HandshakeServer string `json:"handshake_server"`
 		HandshakePort   int    `json:"handshake_port"`
+		Domain          string `json:"domain"`
+		NSHost          string `json:"ns_host"`
+		PublicKey       string `json:"public_key"`
 	} `json:"settings"`
 }
 
-// mainOnlyProto: sing-box, mihomo or the TrustTunnel endpoint serves these
-// protocols, on the main server only.
+// mainOnlyProto: sing-box, mihomo, the TrustTunnel endpoint or a DNS
+// tunnel server serves these protocols, on the main server only.
 func mainOnlyProto(p string) bool {
 	switch inbounds.Engine(p) {
-	case inbounds.EngineSingbox, inbounds.EngineMihomo, inbounds.EngineTT:
+	case inbounds.EngineSingbox, inbounds.EngineMihomo, inbounds.EngineTT,
+		inbounds.EngineDNSTT, inbounds.EngineSlipstream, inbounds.EngineVayDNS:
 		return true
 	}
 	return false
@@ -64,8 +68,15 @@ func mainOnlyNote(p string) string {
 		return ""
 	}
 	e := inbounds.Engine(p)
-	if e == inbounds.EngineTT {
+	switch e {
+	case inbounds.EngineTT:
 		e = "TrustTunnel"
+	case inbounds.EngineDNSTT:
+		e = "dnstt"
+	case inbounds.EngineSlipstream:
+		e = "Slipstream"
+	case inbounds.EngineVayDNS:
+		e = "VayDNS"
 	}
 	return Tf("ℹ️ با %s و فقط روی سرور اصلی اجرا می شود.", e)
 }
@@ -92,6 +103,7 @@ var protoNames = []struct{ key, label string }{
 	{"mtproto", "MTProto"}, {"masque", "MASQUE"}, {"http", "HTTP"}, {"mixed", "Mixed"}, {"socks", "SOCKS"},
 	{"tunnel", "Tunnel"}, {"tun", "TUN"}, {"shadowtls", "ShadowTLS"}, {"anytls", "AnyTLS"}, {"naive", "NaiveProxy"},
 	{"trusttunnel", "TrustTunnel"}, {"mieru", "Mieru"}, {"shadowquic", "ShadowQUIC"}, {"hysteria1", "Hysteria v1"},
+	{"dnstt", "dnstt"}, {"noizdns", "NoizDNS"}, {"slipstream", "Slipstream"}, {"vaydns", "VayDNS"},
 }
 
 func protoLabel(p string) string {
@@ -316,6 +328,7 @@ func inboundView(r *req, a []string) {
 			t += T("🔀 پرش پورت: خاموش") + "\n"
 		}
 	}
+	t += dnsInboundText(&ib)
 	if n := mainOnlyNote(ib.Protocol); n != "" {
 		t += n + "\n"
 	}
@@ -351,6 +364,9 @@ func inboundView(r *req, a []string) {
 	}
 	if ib.Protocol == "shadowtls" {
 		kb = append(kb, []Button{btn(T("🤝 سرور دست دهی"), "ie", id, "hs")})
+	}
+	if inbounds.IsDNSTunnel(ib.Protocol) {
+		kb = append(kb, []Button{btn(T("🧭 رکورد های DNS و بررسی"), "idns", id)})
 	}
 	if inbounds.IsV2(ib.Protocol) || ib.Protocol == inbounds.HTTP || inbounds.TLSRequired(ib.Protocol) {
 		kb = append(kb, []Button{btn(T("🔧 امنیت و انتقال"), "wze", id)})

@@ -348,6 +348,38 @@ func TestInboundWizardAllCombinations(t *testing.T) {
 				}
 				return ""
 			}},
+		wizCase{proto: "dnstt", answers: map[string]string{"port": "=53", "dnsdom": "=T1.Example.com", "nshost": "ns.example.com", "dnskey": "ساخت خودکار", "dnsmtu": "=1200", "resolv": "=9.9.9.9, 1.1.1.1:53"},
+			check: func(v inbounds.View) string {
+				s := v.Settings
+				if v.Port != 53 || s.Domain != "t1.example.com" || s.NSHost != "ns.example.com" || len(s.PublicKey) != 64 || s.MTU != 1200 || strings.Join(s.Resolvers, ",") != "9.9.9.9:53,1.1.1.1:53" {
+					return fmt.Sprintf("%+v", s)
+				}
+				return ""
+			}},
+		wizCase{proto: "noizdns", answers: map[string]string{"port": "=53", "dnsdom": "=n1.example.com", "nshost": "=ns1.example.net", "dnskey": "=" + strings.Repeat("ab", 32)},
+			check: func(v inbounds.View) string {
+				s := v.Settings
+				if s.Domain != "n1.example.com" || s.NSHost != "ns1.example.net" || s.PrivateKey != strings.Repeat("ab", 32) || s.MTU != 1232 {
+					return fmt.Sprintf("%+v", s)
+				}
+				return ""
+			}},
+		wizCase{proto: "slipstream", answers: map[string]string{"port": "=53", "dnsdom": "=s1.example.com"},
+			check: func(v inbounds.View) string {
+				s := v.Settings
+				if s.Domain != "s1.example.com" || s.NSHost != "ns.example.com" || s.PublicKey != "" || len(s.Resolvers) != 2 {
+					return fmt.Sprintf("%+v", s)
+				}
+				return ""
+			}},
+		wizCase{proto: "vaydns", answers: map[string]string{"port": "=53", "dnsdom": "=v1.example.com", "vayrec": "SRV"},
+			check: func(v inbounds.View) string {
+				s := v.Settings
+				if s.Domain != "v1.example.com" || s.RecordType != "srv" || len(s.PublicKey) != 64 {
+					return fmt.Sprintf("%+v", s)
+				}
+				return ""
+			}},
 		wizCase{proto: "http", answers: map[string]string{"port": next(), "sec": "HTTP ("}, check: func(v inbounds.View) string {
 			if v.Security != "none" {
 				return v.Security
