@@ -31,6 +31,11 @@ import {
   mainOnly,
   MIERU_MUX,
   TT_UPSTREAMS,
+  VAYDNS_RECORDS,
+  dnsKeys,
+  inDomain,
+  isDnsTunnel,
+  suggestNsHost,
   isTcpTls,
   isV2,
   tlsRequired,
@@ -58,23 +63,26 @@ import { ProtoGlyph } from './ProtoGlyph';
 import { ConnectionAdvanced, SecurityAdvanced, advErrors } from './AdvancedSections';
 import { TLS_FPS, cleanAdvanced, ltrIso, xrayNeeds, xrayNeedsIso, xrayServerWarnings } from '@/lib/advanced';
 import { useXrayInfo } from '@/api/xray';
+import { DnsSetup } from './DnsSetup';
 import s from './Inbounds.module.css';
 
 const SECURITIES: Security[] = ['none', 'tls', 'reality'];
 const FPS = TLS_FPS;
 const ALPNS = TLS_ALPNS;
 
-type StepId = 'protocol' | 'connection' | 'security' | 'keys' | 'review';
+type StepId = 'protocol' | 'connection' | 'security' | 'keys' | 'dns' | 'review';
 const STEP_LABEL: Record<StepId, MessageKey> = {
   protocol: 'inb.step.protocol',
   connection: 'inb.step.connection',
   security: 'inb.step.security',
   keys: 'inb.step.keys',
+  dns: 'inb.step.dns',
   review: 'inb.step.review',
 };
 function stepsFor(p: Protocol): StepId[] {
   if (isV2(p) || tlsRequired(p) || p === 'http') return ['protocol', 'connection', 'security', 'review'];
   if (isWG(p)) return ['protocol', 'connection', 'keys', 'review'];
+  if (isDnsTunnel(p)) return ['protocol', 'connection', 'dns', 'review'];
   return ['protocol', 'connection', 'review'];
 }
 
@@ -463,6 +471,22 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
         if (!between(st.target_port, 1, 65535)) e.targetPort = t('inb.portInvalid');
       }
       if (p === 'mtproto' && st.faketls_domain && !HOST.test(st.faketls_domain.trim())) e.faketls = t('inb.invalidHost');
+      if (isDnsTunnel(p)) {
+        const dom = (st.domain ?? '').trim().toLowerCase().replace(/\.$/, '');
+        const ns = (st.ns_host ?? '').trim().toLowerCase().replace(/\.$/, '') || suggestNsHost(dom);
+        if (!dom) e.dnsDomain = t('form.required');
+        else if (!HOST.test(dom) || !suggestNsHost(dom)) e.dnsDomain = t('dns.domainInvalid');
+        else if (dom.length > 100) e.dnsDomain = t('dns.domainLong');
+        if (dom && ns && (!HOST.test(ns) || inDomain(ns, dom))) e.nsHost = t('dns.nsInvalid');
+        const pk = (st.private_key ?? '').trim();
+        if (dnsKeys(p) && pk && !/^[0-9a-fA-F]{64}$/.test(pk)) e.dnsKey = t('dns.keyInvalid');
+        if (dnsKeys(p) && !between(st.mtu, 256, 4096)) e.dnsMtu = range(256, 4096);
+        const rs = st.resolvers ?? [];
+        if (rs.length > 16 || rs.some((r) => !IPV4.test(r.replace(/:\d{1,5}$/, '')))) e.resolvers = t('dns.resolversInvalid');
+        // Another DNS tunnel already serves this domain (or one inside or above it).
+        const o = (allInbounds.data ?? []).find((x) => x.id !== editing?.id && isDnsTunnel(x.protocol) && x.settings?.domain && (inDomain(dom, x.settings.domain) || inDomain(x.settings.domain, dom)));
+        if (dom && o) e.dnsDomain = t('dns.domainTaken', { name: o.remark });
+      }
       Object.assign(e, advErrors(d, 'connection', t));
     }
     if (step >= 2) {
@@ -498,7 +522,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     if (step >= 1 && !d.tunnel_id && onNodes && nodeCapable(p) && nodes.length > 0 && d.node_ids.length === 0) e.nodes = t('inb.pickNodes');
     if (step >= 1) Object.assign(e, dupErrors);
     return e;
-  }, [d, step, steps, p, t, n, dupErrors, onNodes, nodes.length]);
+  }, [d, step, steps, p, t, n, dupErrors, onNodes, nodes.length, allInbounds.data, editing]);
   // Only errors that belong to steps up to the current one block "next".
   const stepValid = Object.keys(errors).length === 0;
 
@@ -660,6 +684,13 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
     if (p === 'hysteria1') {
       if (st.obfs_password) reviewRows.push([t('inb.obfsPassword'), 'xplus']);
       reviewRows.push(['Mbps', `↑ ${st.up_mbps} · ↓ ${st.down_mbps}`]);
+    }
+    if (isDnsTunnel(p)) {
+      reviewRows.push([t('dns.domain'), <span key="dd" className="ltr mono">{st.domain}</span>]);
+      reviewRows.push([t('dns.nsHost'), <span key="dn" className="ltr mono">{st.ns_host || suggestNsHost(st.domain ?? '')}</span>]);
+      if (dnsKeys(p)) reviewRows.push([t('dns.key'), st.public_key && st.private_key ? <span key="dk" className="ltr mono">{st.public_key.slice(0, 16)}…</span> : t('dns.keyAuto')]);
+      if (p === 'vaydns') reviewRows.push([t('dns.recordType'), (st.record_type || 'txt').toUpperCase()]);
+      reviewRows.push([t('dns.resolvers'), <span key="dr" className="ltr mono">{(st.resolvers ?? []).join(', ')}</span>]);
     }
     if (p === 'mieru') reviewRows.push([t('inb.mieruMux'), <span key="mx" className="ltr mono">{(st.multiplexing || 'MULTIPLEXING_LOW').replace('MULTIPLEXING_', '').toLowerCase()}</span>]);
     if (p === 'trusttunnel') reviewRows.push([t('inb.ttUpstream'), t(`inb.tt.${st.upstream || 'both'}` as MessageKey)]);
@@ -1135,6 +1166,82 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                   <p className={`${s.span2} ${s.infoNote}`}>{t('inb.ttNote')}</p>
                 </>
               )}
+              {isDnsTunnel(p) && (
+                <>
+                  <div className={s.span2}>
+                    <Field label={t('dns.domain')} hint={t('dns.domainHint')} error={err('dnsDomain')}>
+                      <input
+                        className="input ltr"
+                        value={d.settings.domain ?? ''}
+                        onChange={(e) => patchS({ domain: e.target.value.trim() })}
+                        placeholder="t.example.com"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={!!err('dnsDomain')}
+                      />
+                    </Field>
+                  </div>
+                  <div className={s.span2}>
+                    <Field label={t('dns.nsHost')} hint={t('dns.nsHostHint')} error={err('nsHost')} optional>
+                      <input
+                        className="input ltr"
+                        value={d.settings.ns_host ?? ''}
+                        onChange={(e) => patchS({ ns_host: e.target.value.trim() })}
+                        placeholder={suggestNsHost(d.settings.domain ?? '') || 'ns.example.com'}
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={!!err('nsHost')}
+                      />
+                    </Field>
+                  </div>
+                  {dnsKeys(p) && (
+                    <div className={s.span2}>
+                      <Field label={t('dns.key')} hint={editing?.settings?.public_key ? t('dns.keyEditHint') : t('dns.keyHint')} error={err('dnsKey')} optional>
+                        <input
+                          className={`input ltr${d.settings.private_key ? ' mono' : ''}`}
+                          value={d.settings.private_key ?? ''}
+                          onChange={(e) => patchS({ private_key: e.target.value.trim() })}
+                          placeholder={t('dns.keyAuto')}
+                          autoComplete="off"
+                          spellCheck={false}
+                          aria-invalid={!!err('dnsKey')}
+                        />
+                      </Field>
+                      {!!d.settings.public_key && d.settings.private_key === editing?.settings?.private_key && (
+                        <p className={s.infoNote}>
+                          <KeyRound size={15} aria-hidden="true" />
+                          <span>
+                            {t('inb.publicKey')}: <span className="ltr mono">{d.settings.public_key}</span>
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {dnsKeys(p) && (
+                    <Field label={t('dns.mtu')} hint={t('dns.mtuHint')} error={err('dnsMtu')}>
+                      <NumInput value={d.settings.mtu} onChange={(v) => patchS({ mtu: v })} min={256} max={4096} invalid={!!err('dnsMtu')} />
+                    </Field>
+                  )}
+                  {p === 'vaydns' && (
+                    <Field label={t('dns.recordType')} hint={t('dns.recordTypeHint')}>
+                      <Select<string>
+                        ltr
+                        mono
+                        value={d.settings.record_type || 'txt'}
+                        onChange={(v) => patchS({ record_type: v })}
+                        ariaLabel={t('dns.recordType')}
+                        options={VAYDNS_RECORDS.map((m) => ({ value: m, label: m.toUpperCase() }))}
+                      />
+                    </Field>
+                  )}
+                  <div className={s.span2}>
+                    <Field label={t('dns.resolvers')} hint={t('dns.resolversHint')} error={err('resolvers')}>
+                      <CsvInput value={d.settings.resolvers ?? []} onChange={(v) => patchS({ resolvers: v })} placeholder="8.8.8.8:53, 1.1.1.1:53" invalid={!!err('resolvers')} />
+                    </Field>
+                  </div>
+                  <p className={`${s.span2} ${s.infoNote}`}>{t(`dns.note.${p}` as MessageKey)}</p>
+                </>
+              )}
               {mainOnly(p) && nodes.length > 0 && <p className={`${s.span2} ${s.infoNote}`}>{t('inb.engineMainOnly', { engine: engineName(engineOf(p)) })}</p>}
               {p === 'tuic' && (
                 <Field label={t('inb.congestion')}>
@@ -1584,6 +1691,17 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                   <Switch checked={!!d.tls?.allow_insecure} onChange={(v) => patchTls({ allow_insecure: v })} label={t('inb.allowInsecure')} />
                 </div>
               )}
+            </div>
+          )}
+
+          {stepId === 'dns' && (
+            <div className={s.formGrid}>
+              <DnsSetup
+                domain={(d.settings.domain ?? '').toLowerCase().replace(/\.$/, '')}
+                nsHost={(d.settings.ns_host ?? '').toLowerCase() || suggestNsHost(d.settings.domain ?? '')}
+                port={d.port}
+                saved={!!editing && editing.settings?.domain === d.settings.domain}
+              />
             </div>
           )}
 

@@ -46,7 +46,7 @@ export interface LoginResponse {
   admin: Admin;
 }
 
-export type EngineName = 'xray' | 'sing-box' | 'mtg' | 'amneziawg' | 'mihomo' | 'trusttunnel';
+export type EngineName = 'xray' | 'sing-box' | 'mtg' | 'amneziawg' | 'mihomo' | 'trusttunnel' | 'dnstt' | 'slipstream' | 'vaydns';
 
 export interface CoreInfo {
   name: EngineName | string;
@@ -305,7 +305,11 @@ export type Protocol =
   | 'hysteria1'
   | 'mieru'
   | 'shadowquic'
-  | 'trusttunnel';
+  | 'trusttunnel'
+  | 'dnstt'
+  | 'noizdns'
+  | 'slipstream'
+  | 'vaydns';
 export type Network = 'tcp' | 'ws' | 'grpc' | 'httpupgrade' | 'xhttp' | 'kcp';
 /** informational network of non-v2 protocols */
 export type InfoNetwork = Network | 'udp' | 'quic' | 'h2' | 'tun' | 'tcp,udp';
@@ -360,6 +364,14 @@ export interface InboundSettings {
   multiplexing?: string;
   /** trusttunnel: http2, http3 or both */
   upstream?: '' | 'http2' | 'http3' | 'both';
+  /** DNS tunnels: the tunnel domain (t.example.com) */
+  domain?: string;
+  /** DNS tunnels: the name-server host the domain is delegated to */
+  ns_host?: string;
+  /** VayDNS: the record type answers carry data in */
+  record_type?: string;
+  /** DNS tunnels: resolvers the share links start with (IPv4 host:port) */
+  resolvers?: string[];
 }
 export type Security = 'none' | 'tls' | 'reality';
 

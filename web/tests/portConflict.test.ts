@@ -60,3 +60,12 @@ test('hop ranges are locked per server like ports', () => {
   assert.deepEqual(parseHopRanges('30000-31000, 20000'), [[20000, 20000], [30000, 31000]]);
   assert.equal(parseHopRanges('1-2'), null);
 });
+
+test('DNS tunnels share their port through the DNS router', () => {
+  const dns = [{ id: 30, remark: 'dnstt53', port: 53, protocol: 'dnstt', serve_main: true, node_ids: [] }];
+  for (const p of ['dnstt', 'noizdns', 'slipstream', 'vaydns']) {
+    assert.equal(portClash({ protocol: p, port: 53, serve_main: true }, dns, nodes, [2053]), null, p);
+  }
+  assert.deepEqual(portClash({ protocol: 'vless', port: 53, serve_main: true }, dns, nodes, [2053]), { server: 'main', other: 'dnstt53' });
+  assert.deepEqual(portClash({ protocol: 'dnstt', port: 443, serve_main: true }, others, nodes, [2053]), { server: 'main', other: 'main443' });
+});

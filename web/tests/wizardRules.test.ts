@@ -16,6 +16,7 @@ import {
   TLS_ALPNS,
   TUIC_CONGESTIONS,
   TUNNEL_NETWORKS,
+  VAYDNS_RECORDS,
   XHTTP_MODES,
   emptyVlessEnc,
   flowAllowed,
@@ -78,6 +79,7 @@ test('the option lists match', () => {
     ['enc_auths', ENC_AUTHS],
     ['enc_modes', ENC_MODES],
     ['enc_rtts', ENC_RTTS],
+    ['vaydns_records', VAYDNS_RECORDS],
   ];
   for (const [k, v] of pairs) assert.deepEqual(sorted(v), sorted(o[k]), k);
   assert.deepEqual(Object.keys(o).sort(), pairs.map(([k]) => k).sort());

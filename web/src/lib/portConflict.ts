@@ -52,7 +52,9 @@ export function portClash(v: PortPlacement, others: (PortPlacement & { remark?: 
     const n = nodes.find((x) => x.id === id);
     if (n && n.api_port === v.port) return { server: 'node', nodeId: id, name: n.name };
   }
-  const list = [...others].filter((o) => o.id !== v.id && o.protocol !== 'tun' && o.port === v.port).sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  // DNS tunnels share their port through the panel's DNS router.
+  const dns = (x: string) => x === 'dnstt' || x === 'noizdns' || x === 'slipstream' || x === 'vaydns';
+  const list = [...others].filter((o) => o.id !== v.id && o.protocol !== 'tun' && o.port === v.port && !(dns(v.protocol) && dns(o.protocol))).sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
   for (const o of list) {
     const os = serversOf(o);
     const other = o.remark;

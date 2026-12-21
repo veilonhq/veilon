@@ -24,6 +24,10 @@ const META: Record<Protocol, { code: string; a: string; b: string; shape: Shape 
   shadowquic: { code: 'SQ', a: 'var(--violet)', b: 'var(--info)', shape: 'wave' },
   trusttunnel: { code: 'TT', a: 'var(--info)', b: 'var(--accent)', shape: 'orbit' },
   mieru: { code: 'MI', a: 'var(--danger)', b: 'var(--violet)', shape: 'orbit' },
+  dnstt: { code: 'DT', a: 'var(--info)', b: 'var(--warn)', shape: 'wave' },
+  noizdns: { code: 'NZ', a: 'var(--violet)', b: 'var(--warn)', shape: 'wave' },
+  slipstream: { code: 'SS', a: 'var(--accent)', b: 'var(--info)', shape: 'wave' },
+  vaydns: { code: 'VD', a: 'var(--warn)', b: 'var(--accent)', shape: 'wave' },
 };
 
 export const protoColor = (p: string) => META[p as Protocol]?.a ?? 'var(--accent)';

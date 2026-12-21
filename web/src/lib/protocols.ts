@@ -1,11 +1,12 @@
 import type { EngineName, InboundInput, InboundSettings, Network, Protocol, Security, VlessEnc } from '@/api/types';
 
 /** Protocol groups shown in the inbound wizard (order matters). */
-export const PROTOCOL_GROUPS: { id: 'proxy' | 'stealth' | 'quic' | 'vpn' | 'utility'; protocols: Protocol[] }[] = [
+export const PROTOCOL_GROUPS: { id: 'proxy' | 'stealth' | 'quic' | 'vpn' | 'dns' | 'utility'; protocols: Protocol[] }[] = [
   { id: 'proxy', protocols: ['vless', 'vmess', 'trojan', 'shadowsocks'] },
   { id: 'stealth', protocols: ['shadowtls', 'anytls', 'naive', 'trusttunnel', 'mieru'] },
   { id: 'quic', protocols: ['hysteria', 'tuic', 'masque', 'shadowquic', 'hysteria1'] },
   { id: 'vpn', protocols: ['wireguard', 'amneziawg', 'tun'] },
+  { id: 'dns', protocols: ['dnstt', 'noizdns', 'slipstream', 'vaydns'] },
   { id: 'utility', protocols: ['http', 'mixed', 'socks', 'tunnel', 'mtproto'] },
 ];
 
@@ -34,12 +35,16 @@ export const PROTO_NAME: Record<Protocol, string> = {
   mieru: 'Mieru',
   shadowquic: 'ShadowQUIC',
   trusttunnel: 'TrustTunnel',
+  dnstt: 'dnstt',
+  noizdns: 'NoizDNS',
+  slipstream: 'Slipstream',
+  vaydns: 'VayDNS',
 };
 
 export const protoName = (p: string) => PROTO_NAME[p as Protocol] ?? p;
 
 /** Short protocol tag for compact cards. */
-const PROTO_SHORT: Partial<Record<Protocol, string>> = { shadowsocks: 'SS', hysteria: 'HY2', wireguard: 'WG', amneziawg: 'AWG', mtproto: 'MTP', shadowtls: 'STLS', anytls: 'ANY', naive: 'NAIVE', hysteria1: 'HY1', shadowquic: 'SQ', trusttunnel: 'TT' };
+const PROTO_SHORT: Partial<Record<Protocol, string>> = { shadowsocks: 'SS', hysteria: 'HY2', wireguard: 'WG', amneziawg: 'AWG', mtproto: 'MTP', shadowtls: 'STLS', anytls: 'ANY', naive: 'NAIVE', hysteria1: 'HY1', shadowquic: 'SQ', trusttunnel: 'TT', dnstt: 'DNSTT', noizdns: 'NOIZ', slipstream: 'SLIP', vaydns: 'VAY' };
 export const protoShort = (p: string) => PROTO_SHORT[p as Protocol] ?? p.toUpperCase();
 
 /** The process that serves a protocol; mirrors inbounds.Engine on the server. */
@@ -47,6 +52,9 @@ export function engineOf(p: Protocol): EngineName {
   if (p === 'tuic' || p === 'shadowtls' || p === 'anytls' || p === 'naive' || p === 'hysteria1') return 'sing-box';
   if (p === 'mieru' || p === 'shadowquic') return 'mihomo';
   if (p === 'trusttunnel') return 'trusttunnel';
+  if (p === 'dnstt' || p === 'noizdns') return 'dnstt';
+  if (p === 'slipstream') return 'slipstream';
+  if (p === 'vaydns') return 'vaydns';
   if (p === 'mtproto') return 'mtg';
   if (p === 'amneziawg') return 'amneziawg';
   return 'xray';
@@ -59,9 +67,12 @@ export const ENGINE_NAME: Record<string, string> = {
   amneziawg: 'AmneziaWG',
   mihomo: 'mihomo',
   trusttunnel: 'TrustTunnel',
+  dnstt: 'dnstt',
+  slipstream: 'Slipstream',
+  vaydns: 'VayDNS',
 };
 export const engineName = (e: string) => ENGINE_NAME[e] ?? e;
-export const ENGINES: EngineName[] = ['xray', 'sing-box', 'mtg', 'amneziawg', 'mihomo', 'trusttunnel'];
+export const ENGINES: EngineName[] = ['xray', 'sing-box', 'mtg', 'amneziawg', 'mihomo', 'trusttunnel', 'dnstt', 'slipstream', 'vaydns'];
 /**
  * Engines whose status the UI shows (dashboard core card, logs picker).
  * The other engines still run in the backend; they are only hidden here.
@@ -77,7 +88,24 @@ export const tlsRequired = (p: Protocol) => isQuic(p) || isTcpTls(p) || p === 'h
 /** sing-box protocols run on the main server only. */
 export const isSingbox = (p: Protocol) => engineOf(p) === 'sing-box';
 /** Protocols served by sing-box, mihomo or the TrustTunnel endpoint: main server only. */
-export const mainOnly = (p: Protocol) => ['sing-box', 'mihomo', 'trusttunnel'].includes(engineOf(p));
+export const mainOnly = (p: Protocol) => ['sing-box', 'mihomo', 'trusttunnel', 'dnstt', 'slipstream', 'vaydns'].includes(engineOf(p));
+/** DNS tunnels (mirrors inbounds.IsDNSTunnel): share port 53 through the panel's DNS router. */
+export const isDnsTunnel = (p: Protocol) => p === 'dnstt' || p === 'noizdns' || p === 'slipstream' || p === 'vaydns';
+/** DNS tunnels with a Noise key pair (Slipstream uses a certificate instead). */
+export const dnsKeys = (p: Protocol) => p === 'dnstt' || p === 'noizdns' || p === 'vaydns';
+/** VayDNS record types (mirrors inbounds.VayDNSRecordTypes). */
+export const VAYDNS_RECORDS = ['txt', 'null', 'cname', 'a', 'aaaa', 'mx', 'ns', 'srv', 'caa'];
+/** Resolvers a DNS tunnel's links start with (mirrors inbounds.DNSResolverDefault). */
+export const DNS_RESOLVERS = ['8.8.8.8:53', '1.1.1.1:53'];
+/** ns.<parent> for a tunnel domain ("" when it has fewer than three labels). */
+export function suggestNsHost(domain: string): string {
+  const d = domain.trim().toLowerCase().replace(/\.$/, '');
+  const i = d.indexOf('.');
+  if (i < 0 || !d.slice(i + 1).includes('.')) return '';
+  return 'ns.' + d.slice(i + 1);
+}
+/** name is domain or below it. */
+export const inDomain = (name: string, domain: string) => name === domain || name.endsWith('.' + domain);
 /** Mieru client multiplexing levels (mirrors inbounds.MieruMultiplexing). */
 export const MIERU_MUX = ['MULTIPLEXING_OFF', 'MULTIPLEXING_LOW', 'MULTIPLEXING_MIDDLE', 'MULTIPLEXING_HIGH'];
 /** TrustTunnel HTTP versions (mirrors inbounds.TTUpstreams). */
@@ -137,6 +165,12 @@ export function transportsOf(d: Pick<InboundInput, 'protocol' | 'network' | 'tls
     case 'hysteria1':
     case 'shadowquic':
       return { tcp: false, udp: true };
+    case 'dnstt':
+    case 'noizdns':
+    case 'slipstream':
+    case 'vaydns':
+      // the DNS router answers on both
+      return { tcp: true, udp: true };
     case 'trusttunnel': {
       const u = s?.upstream || 'both';
       return { tcp: u !== 'http3', udp: u !== 'http2' };
@@ -189,13 +223,17 @@ export const emptySettings = (): InboundSettings => ({
   padding_scheme: [],
   multiplexing: '',
   upstream: '',
+  domain: '',
+  ns_host: '',
+  record_type: '',
+  resolvers: [],
 });
 
 /** Fill settings fields an older server (or a partial object) may lack. */
 export const withSettings = (s: Partial<InboundSettings> | null | undefined): InboundSettings => {
   const base = emptySettings();
   const out = { ...base, ...(s ?? {}) } as InboundSettings;
-  for (const k of ['dns', 'gateway', 'routes', 'pool', 'padding_scheme'] as const) if (!Array.isArray(out[k])) out[k] = [];
+  for (const k of ['dns', 'gateway', 'routes', 'pool', 'padding_scheme', 'resolvers'] as const) if (!Array.isArray(out[k])) out[k] = [];
   return out;
 };
 
@@ -226,6 +264,11 @@ export function portHint(p: Protocol): string {
     case 'mixed':
     case 'socks':
       return '1080';
+    case 'dnstt':
+    case 'noizdns':
+    case 'slipstream':
+    case 'vaydns':
+      return '53';
     case 'tun':
       return '';
     default:
@@ -341,6 +384,13 @@ export function inboundDefaults(p: Protocol): InboundInput {
       return { ...base, settings: st({ multiplexing: 'MULTIPLEXING_LOW' }) };
     case 'shadowquic':
       return { ...base, settings: st({ handshake_server: 'www.cloudflare.com', handshake_port: 443, congestion: 'bbr' }) };
+    case 'dnstt':
+    case 'noizdns':
+      return { ...base, settings: st({ mtu: 1232, resolvers: [...DNS_RESOLVERS] }) };
+    case 'vaydns':
+      return { ...base, settings: st({ mtu: 1232, record_type: 'txt', resolvers: [...DNS_RESOLVERS] }) };
+    case 'slipstream':
+      return { ...base, settings: st({ resolvers: [...DNS_RESOLVERS] }) };
     default:
       return base;
   }

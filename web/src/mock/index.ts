@@ -25,6 +25,7 @@ const b64 = (n: number) => {
 };
 
 const SERVER = 'edge.veilon.example';
+let dnsStubOff = false;
 
 /* ---------- data ---------- */
 const HOUR = 3_600_000;
@@ -464,6 +465,12 @@ function linksFor(u: User) {
         case 'masque':
           uri = '';
           break;
+        case 'dnstt':
+        case 'noizdns':
+        case 'slipstream':
+        case 'vaydns':
+          uri = 'slipnet://' + btoa(`22|${i.protocol === 'noizdns' ? 'sayedns' : i.protocol === 'slipstream' ? 'ss' : i.protocol}|${i.remark}|${ss.domain}|${(ss.resolvers ?? []).map((r) => r + ':0').join(',')}|0|5000|bbr|1080|127.0.0.1|0|${ss.public_key ?? ''}|${u.username}|${u.password}`);
+          break;
       }
       return { inbound_id: i.id, remark: i.remark, protocol: i.protocol, uri, conf, conf_name };
     });
@@ -777,6 +784,52 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     }
   }
 
+  // DNS tunnel setup helpers (records, live check, port, systemd-resolved stub).
+  if (seg[0] === 'dns-tunnel') {
+    const port = Number(q.get('port') || 53);
+    if (path === '/dns-tunnel/port') {
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new HttpError(400, 'invalid', 'port must be 1-65535');
+      const veilon = inbounds.some((i) => ['dnstt', 'noizdns', 'slipstream', 'vaydns'].includes(i.protocol) && i.port === port && i.enabled !== false);
+      if (veilon) return { port, state: 'veilon', holders: null, resolved: true, stub_off: dnsStubOff, router: { mode: 'wildcard', addresses: ['0.0.0.0', '::'] } };
+      if (port === 53 && !dnsStubOff) return { port, state: 'stub', holders: [{ proto: 'udp', address: '127.0.0.53:53', process: 'systemd-resolve' }], resolved: true, stub_off: false };
+      if (port === 5353) return { port, state: 'busy', holders: [{ proto: 'udp', address: '0.0.0.0:5353', process: 'avahi-daemon' }], resolved: true, stub_off: dnsStubOff };
+      return { port, state: 'free', holders: null, resolved: true, stub_off: dnsStubOff };
+    }
+    if (path === '/dns-tunnel/stub' && method === 'POST') {
+      const action = (body as { action?: string }).action;
+      if (action !== 'disable' && action !== 'restore') throw new HttpError(400, 'invalid', 'action must be disable or restore');
+      dnsStubOff = action === 'disable';
+      addAudit('dns.stub.' + action, '');
+      return { port: 53, state: dnsStubOff ? 'free' : 'stub', holders: dnsStubOff ? null : [{ proto: 'udp', address: '127.0.0.53:53', process: 'systemd-resolve' }], resolved: true, stub_off: dnsStubOff };
+    }
+    const domain = (q.get('domain') || '').trim().toLowerCase().replace(/\.$/, '');
+    const dot = domain.indexOf('.');
+    if (!domain || dot < 0 || !domain.slice(dot + 1).includes('.')) throw new HttpError(400, 'invalid', 'domain must be a subdomain of a domain you own, e.g. t.example.com');
+    const ns = (q.get('ns_host') || '').trim().toLowerCase().replace(/\.$/, '') || 'ns.' + domain.slice(dot + 1);
+    if (ns === domain || ns.endsWith('.' + domain)) throw new HttpError(400, 'invalid', 'ns_host must be outside the tunnel domain');
+    const ipv4 = '203.0.113.10';
+    const ipv6 = '2001:db8::10';
+    const records = [
+      { id: 'ns_a', type: 'A', name: ns, value: ipv4, proxy_off: true },
+      { id: 'ns_aaaa', type: 'AAAA', name: ns, value: ipv6, proxy_off: true },
+      { id: 'ns', type: 'NS', name: domain, value: ns, proxy_off: false },
+    ];
+    const out = { domain, ns_host: ns, ipv4, ipv6, records };
+    if (path === '/dns-tunnel/records') return out;
+    if (path === '/dns-tunnel/check') {
+      // Demo: domains starting with "t." or "ok." pass; others show typical mistakes.
+      const good = domain.startsWith('ok.') || domain.startsWith('t.');
+      const listening = inbounds.some((i) => i.settings?.domain === domain);
+      const checks = [
+        { id: 'ns_a', ok: good, found: good ? [ipv4] : ['104.21.3.7', '172.67.1.9'], note: good ? undefined : 'proxied' },
+        { id: 'ns_aaaa', ok: good, found: good ? [ipv6] : [], note: good ? undefined : 'missing' },
+        { id: 'ns', ok: good, found: good ? [ns] : [], note: good ? undefined : 'missing' },
+        ...(listening ? [{ id: 'reach', ok: good, found: [], note: good ? undefined : 'no_answer' }] : []),
+      ];
+      return { ...out, checks, ok: checks.every((c) => c.ok) };
+    }
+  }
+
   if (seg[0] === 'inbounds') {
     if (path === '/inbounds/reality-keys') return { private_key: b64(43), public_key: b64(43), short_id: hex(8) };
     if (path === '/inbounds/wireguard-keys') {
@@ -792,6 +845,10 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
       if (!b.remark?.trim()) throw new HttpError(400, 'validation_error', 'remark is required (max 128 chars)');
       if (b.protocol === 'tunnel' && !b.settings?.target_address) throw new HttpError(400, 'validation_error', 'settings.target_address is required (where to forward)');
       mockInboundConflict(b, 0);
+      if (['dnstt', 'noizdns', 'vaydns'].includes(b.protocol) && b.settings) {
+        if (!b.settings.private_key) b.settings = { ...b.settings, private_key: hex(64) };
+        b.settings = { ...b.settings, public_key: hex(64) };
+      }
       const ib: Inbound = { ...b, id: Math.max(0, ...inbounds.map((i) => i.id)) + 1, user_count: 0, created_at: iso(now()) };
       inbounds.push(ib);
       addAudit('inbound.create', ib.remark);
