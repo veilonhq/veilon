@@ -49,3 +49,13 @@ test('DNS tunnels: NS host suggestion and domain nesting', () => {
   assert.ok(!inDomain('ns.example.com', 't.example.com'));
   assert.ok(!inDomain('xt.example.com', 't.example.com'));
 });
+
+test('a new DNS tunnel gets a short free subdomain next to the others (same as inbounds.SuggestDNSDomain)', async () => {
+  const { suggestDnsDomain } = await import('../src/lib/protocols.ts');
+  assert.equal(suggestDnsDomain('example.com', [], 'ns.example.com'), 't.example.com');
+  assert.equal(suggestDnsDomain('example.com', ['t.example.com'], 'ns.example.com'), 'n.example.com');
+  assert.equal(suggestDnsDomain('example.com', ['t.example.com', 'n.example.com', 's.example.com'], 'ns.example.com'), 'v.example.com');
+  assert.equal(suggestDnsDomain('example.com', ['x.t.example.com'], 'ns.example.com'), 'n.example.com');
+  assert.equal(suggestDnsDomain('example.com', [], 't.example.com'), 'n.example.com');
+  assert.equal(suggestDnsDomain('', [], ''), '');
+});

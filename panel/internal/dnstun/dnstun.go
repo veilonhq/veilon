@@ -29,6 +29,10 @@ type Record struct {
 	// ProxyOff: the record must not be proxied by the DNS host (on
 	// Cloudflare: the grey cloud, "DNS only").
 	ProxyOff bool `json:"proxy_off"`
+	// Shared names another DNS tunnel inbound that uses the same
+	// name-server host: this record is already needed (and added) for it,
+	// so it is not added again.
+	Shared string `json:"shared,omitempty"`
 }
 
 // Records returns the records for a tunnel domain: the name-server host's

@@ -24,6 +24,58 @@ type dnsRecordsResp struct {
 	IPv4    string          `json:"ipv4"`
 	IPv6    string          `json:"ipv6"`
 	Records []dnstun.Record `json:"records"`
+	// Zone is the domain whose DNS the records are added in (the tunnel
+	// domain's parent).
+	Zone string `json:"zone"`
+	// Others are the other DNS tunnel inbounds (inbound_id is left out).
+	Others []dnsOther `json:"others"`
+	// Conflict is the other inbound whose tunnel domain overlaps this one;
+	// Suggest is then a short free subdomain to use instead (it needs its
+	// own NS record pointing at the same NS host; the A record is shared).
+	Conflict *dnsOther `json:"conflict,omitempty"`
+	Suggest  string    `json:"suggest,omitempty"`
+}
+
+type dnsOther struct {
+	ID     int64  `json:"id"`
+	Remark string `json:"remark"`
+	Domain string `json:"domain"`
+	NSHost string `json:"ns_host"`
+}
+
+// dnsRecordsFor fills the records, the zone, the other DNS tunnels, a
+// conflict with one of them and a free subdomain to suggest. Records the
+// NS host already needs for another inbound are marked Shared.
+func (s *Server) dnsRecordsFor(t *dnsRecordsResp, self int64) {
+	t.Records = dnstun.Records(t.Domain, t.NSHost, t.IPv4, t.IPv6)
+	t.Zone = inbounds.ParentDomain(t.Domain)
+	t.Others = []dnsOther{}
+	var rows []db.Inbound
+	s.DB.Where("id <> ? AND protocol IN ?", self, []string{inbounds.DNSTT, inbounds.NoizDNS, inbounds.Slipstream, inbounds.VayDNS}).Order("id").Find(&rows)
+	taken := []string{}
+	for i := range rows {
+		v := inbounds.FromModel(&rows[i])
+		if v.Settings.Domain == "" {
+			continue
+		}
+		o := dnsOther{ID: v.ID, Remark: v.Remark, Domain: v.Settings.Domain, NSHost: v.Settings.NSHost}
+		t.Others = append(t.Others, o)
+		taken = append(taken, o.Domain)
+		if t.Conflict == nil && (inbounds.InDomain(t.Domain, o.Domain) || inbounds.InDomain(o.Domain, t.Domain)) {
+			c := o
+			t.Conflict = &c
+		}
+		if o.NSHost == t.NSHost {
+			for j := range t.Records {
+				if t.Records[j].Type != "NS" && t.Records[j].Shared == "" {
+					t.Records[j].Shared = o.Remark
+				}
+			}
+		}
+	}
+	if t.Conflict != nil {
+		t.Suggest = inbounds.SuggestDNSDomain(t.Zone, taken, t.NSHost)
+	}
 }
 
 // dnsTunnelTarget reads domain, ns_host, ipv4 and ipv6 from the query;
@@ -78,7 +130,8 @@ func (s *Server) dnsTunnelRecords(w http.ResponseWriter, r *http.Request, a *db.
 	if !ok {
 		return
 	}
-	t.Records = dnstun.Records(t.Domain, t.NSHost, t.IPv4, t.IPv6)
+	self, _ := strconv.ParseInt(r.URL.Query().Get("inbound_id"), 10, 64)
+	s.dnsRecordsFor(t, self)
 	writeJSON(w, 200, t)
 }
 
@@ -99,8 +152,11 @@ func (s *Server) dnsTunnelCheck(w http.ResponseWriter, r *http.Request, a *db.Ad
 	for _, it := range res {
 		ok = ok && it.OK
 	}
+	self, _ := strconv.ParseInt(r.URL.Query().Get("inbound_id"), 10, 64)
+	s.dnsRecordsFor(t, self)
 	writeJSON(w, 200, map[string]any{"domain": t.Domain, "ns_host": t.NSHost, "ipv4": t.IPv4, "ipv6": t.IPv6,
-		"records": dnstun.Records(t.Domain, t.NSHost, t.IPv4, t.IPv6), "checks": res, "ok": ok})
+		"records": t.Records, "zone": t.Zone, "others": t.Others, "conflict": t.Conflict, "suggest": t.Suggest,
+		"checks": res, "ok": ok})
 }
 
 // dnsServes reports whether an enabled DNS tunnel inbound serves the domain

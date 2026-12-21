@@ -36,6 +36,7 @@ import {
   inDomain,
   isDnsTunnel,
   suggestNsHost,
+  suggestDnsDomain,
   isTcpTls,
   isV2,
   tlsRequired,
@@ -259,6 +260,22 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
   const patch = (x: Partial<InboundInput>) => setD((v) => ({ ...v, ...x }));
   const patchS = (x: Partial<InboundSettings>) => setD((v) => ({ ...v, settings: { ...v.settings, ...x } }));
   const patchT = (x: Partial<InboundInput['transport']>) => setD((v) => ({ ...v, transport: { ...v.transport, ...x } }));
+  // A short free tunnel subdomain next to the other DNS tunnels' domains,
+  // offered while the domain is empty or one of them already uses it (it
+  // needs its own NS record to the same NS host; the A record is shared).
+  const dnsSuggest = useMemo(() => {
+    if (!isDnsTunnel(p)) return null;
+    const others = (allInbounds.data ?? []).filter((x) => x.id !== editing?.id && isDnsTunnel(x.protocol) && x.settings?.domain);
+    if (!others.length) return null;
+    const dom = (d.settings.domain ?? '').trim().toLowerCase().replace(/\.$/, '');
+    const taken = others.map((x) => x.settings!.domain!);
+    if (dom && !taken.some((x) => inDomain(dom, x) || inDomain(x, dom))) return null;
+    const o = others[0];
+    const ns = o.settings?.ns_host || suggestNsHost(o.settings!.domain!);
+    const parent = dom && suggestNsHost(dom) ? dom.slice(dom.indexOf('.') + 1) : o.settings!.domain!.slice(o.settings!.domain!.indexOf('.') + 1);
+    const sug = suggestDnsDomain(parent, taken, ns);
+    return sug ? { domain: sug, ns } : null;
+  }, [p, allInbounds.data, editing?.id, d.settings.domain]);
   const patchTls = (x: Partial<NonNullable<InboundInput['tls']>>) => setD((v) => ({ ...v, tls: { ...(v.tls ?? (tlsRequired(v.protocol) ? quicTls() : emptyTls())), ...x } }));
   const patchReality = (x: Partial<NonNullable<InboundInput['reality']>>) => setD((v) => ({ ...v, reality: { ...(v.reality ?? emptyReality()), ...x } }));
   const setAdv = (fn: (a: InboundAdvanced) => InboundAdvanced) => setD((v) => ({ ...v, advanced: fn(v.advanced ?? {}) }));
@@ -486,7 +503,11 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
         if (rs.length > 16 || rs.some((r) => !IPV4.test(r.replace(/:\d{1,5}$/, '')))) e.resolvers = t('dns.resolversInvalid');
         // Another DNS tunnel already serves this domain (or one inside or above it).
         const o = (allInbounds.data ?? []).find((x) => x.id !== editing?.id && isDnsTunnel(x.protocol) && x.settings?.domain && (inDomain(dom, x.settings.domain) || inDomain(x.settings.domain, dom)));
-        if (dom && o) e.dnsDomain = t('dns.domainTaken', { name: o.remark });
+        if (dom && o) {
+          const others = (allInbounds.data ?? []).filter((x) => x.id !== editing?.id && isDnsTunnel(x.protocol) && x.settings?.domain);
+          const sug = suggestDnsDomain(dom.slice(dom.indexOf('.') + 1), others.map((x) => x.settings!.domain!), o.settings?.ns_host || ns);
+          e.dnsDomain = t('dns.domainTaken', { name: o.remark }) + ' ' + (sug ? t('dns.domainSuggest', { domain: sug }) + ' ' : '') + t('dns.newSubNs', { ns: o.settings?.ns_host || ns });
+        }
       }
       Object.assign(e, advErrors(d, 'connection', t));
     }
@@ -1182,6 +1203,11 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                         aria-invalid={!!err('dnsDomain')}
                       />
                     </Field>
+                    {dnsSuggest && dnsSuggest.domain !== (d.settings.domain ?? '').trim().toLowerCase().replace(/\.$/, '') && (
+                      <button type="button" className="btn btn--sm btn--ghost ltr" onClick={() => patchS({ domain: dnsSuggest.domain, ns_host: dnsSuggest.ns })}>
+                        <Sparkles size={14} /> {t('dns.useSuggest', { domain: dnsSuggest.domain })}
+                      </button>
+                    )}
                   </div>
                   <div className={s.span2}>
                     <Field label={t('dns.nsHost')} hint={t('dns.nsHostHint')} error={err('nsHost')} optional>
@@ -1702,6 +1728,7 @@ export function InboundWizard({ open, onClose, editing }: { open: boolean; onClo
                 domain={(d.settings.domain ?? '').toLowerCase().replace(/\.$/, '')}
                 nsHost={(d.settings.ns_host ?? '').toLowerCase() || suggestNsHost(d.settings.domain ?? '')}
                 port={d.port}
+                inboundId={editing?.id}
                 saved={!!editing && editing.settings?.domain === d.settings.domain}
               />
             </div>

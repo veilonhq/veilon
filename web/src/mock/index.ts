@@ -811,12 +811,31 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     if (ns === domain || ns.endsWith('.' + domain)) throw new HttpError(400, 'invalid', 'ns_host must be outside the tunnel domain');
     const ipv4 = '203.0.113.10';
     const ipv6 = '2001:db8::10';
+    // Other DNS tunnels: a shared NS host's A/AAAA records are already added; an overlapping domain gets a free short subdomain.
+    const self = Number(q.get('inbound_id') || 0);
+    const others = inbounds
+      .filter((i) => i.id !== self && ['dnstt', 'noizdns', 'slipstream', 'vaydns'].includes(i.protocol) && i.settings?.domain)
+      .map((i) => ({ id: i.id, remark: i.remark, domain: i.settings!.domain!, ns_host: i.settings?.ns_host || 'ns.' + i.settings!.domain!.slice(i.settings!.domain!.indexOf('.') + 1) }));
+    const within = (a: string, b: string) => a === b || a.endsWith('.' + b);
+    const shared = others.find((o) => o.ns_host === ns)?.remark;
+    const conflict = others.find((o) => within(domain, o.domain) || within(o.domain, domain)) ?? null;
+    const zone = domain.slice(dot + 1);
+    let suggest = '';
+    if (conflict) {
+      for (const l of ['t', 'n', 's', 'v', 'd', 'x']) {
+        const c = `${l}.${zone}`;
+        if (c !== ns && !others.some((o) => within(c, o.domain) || within(o.domain, c))) {
+          suggest = c;
+          break;
+        }
+      }
+    }
     const records = [
-      { id: 'ns_a', type: 'A', name: ns, value: ipv4, proxy_off: true },
-      { id: 'ns_aaaa', type: 'AAAA', name: ns, value: ipv6, proxy_off: true },
+      { id: 'ns_a', type: 'A', name: ns, value: ipv4, proxy_off: true, shared },
+      { id: 'ns_aaaa', type: 'AAAA', name: ns, value: ipv6, proxy_off: true, shared },
       { id: 'ns', type: 'NS', name: domain, value: ns, proxy_off: false },
     ];
-    const out = { domain, ns_host: ns, ipv4, ipv6, records };
+    const out = { domain, ns_host: ns, ipv4, ipv6, records, zone, others, conflict, suggest: suggest || undefined };
     if (path === '/dns-tunnel/records') return out;
     if (path === '/dns-tunnel/check') {
       // Demo: domains starting with "t." or "ok." pass; others show typical mistakes.

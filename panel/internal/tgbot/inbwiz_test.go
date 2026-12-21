@@ -687,3 +687,88 @@ func TestInboundWizardShowsLimits(t *testing.T) {
 		t.Fatalf("review: %s", s)
 	}
 }
+
+// TestInboundWizardDNSDomainTaken: a tunnel domain another DNS inbound uses
+// is refused with a free short subdomain and the NS note; the suggestion
+// button offers it; the records screen marks the shared A record.
+func TestInboundWizardDNSDomainTaken(t *testing.T) {
+	r := newWizRig(t)
+	st, raw := r.srv.Do(context.Background(), r.root(), "POST", "/inbounds", map[string]any{"remark": "DNS1", "protocol": "slipstream", "port": 53,
+		"settings": map[string]any{"domain": "t.example.com", "ns_host": "ns.example.com"}})
+	if st != 201 && st != 200 {
+		t.Fatalf("create %d %s", st, raw)
+	}
+	var first inbounds.View
+	_ = json.Unmarshal(raw, &first)
+	r.press("in", "پروتکل")
+	c := r.press("inp:dnstt", "مرحله")
+	for i := 0; i < 20 && wizKey(c) != "dnsdom"; i++ {
+		c = r.wizRun1(c)
+	}
+	if wizKey(c) != "dnsdom" {
+		t.Fatalf("no domain step: %v", c.p["text"])
+	}
+	if !hasButtonLike(c, "n.example.com") {
+		t.Fatalf("no suggestion: %v", buttons(c))
+	}
+	n := r.tg.mark()
+	r.tg.text(adminID, 990, "t.example.com")
+	c = r.tg.waitAny(n, "⚠️")
+	s := fmt.Sprint(c.p["text"])
+	if !strings.Contains(s, "DNS1") || !strings.Contains(s, "n.example.com") || !strings.Contains(s, "ns.example.com") || !strings.Contains(s, "رکورد NS جدا") {
+		t.Fatalf("taken text: %s", s)
+	}
+	// The records screen of a second inbound marks the shared A record.
+	st, raw = r.srv.Do(context.Background(), r.root(), "GET", "/dns-tunnel/records?domain=n.example.com&ns_host=ns.example.com&ipv4=203.0.113.5", nil)
+	var rec struct {
+		Zone    string `json:"zone"`
+		Records []struct {
+			Type, Shared string
+		} `json:"records"`
+		Others []struct{ Remark string } `json:"others"`
+	}
+	_ = json.Unmarshal(raw, &rec)
+	if st != 200 || rec.Zone != "example.com" || len(rec.Records) != 2 || rec.Records[0].Shared != "DNS1" || rec.Records[1].Shared != "" || len(rec.Others) != 1 {
+		t.Fatalf("records %d %s", st, raw)
+	}
+	st, raw = r.srv.Do(context.Background(), r.root(), "GET", fmt.Sprintf("/dns-tunnel/records?domain=t.example.com&ipv4=203.0.113.5&inbound_id=%d", first.ID), nil)
+	if st != 200 || strings.Contains(string(raw), `"shared"`) || strings.Contains(string(raw), `"conflict"`) {
+		t.Fatalf("own records %d %s", st, raw)
+	}
+	st, raw = r.srv.Do(context.Background(), r.root(), "GET", "/dns-tunnel/records?domain=t.example.com&ipv4=203.0.113.5", nil)
+	if st != 200 || !strings.Contains(string(raw), `"suggest":"n.example.com"`) {
+		t.Fatalf("conflict records %d %s", st, raw)
+	}
+}
+
+// wizRun1 answers the question on screen with its default (port: 53).
+func (r *rig) wizRun1(c call) call {
+	r.t.Helper()
+	k := wizKey(c)
+	n := r.tg.mark()
+	if k == "port" || k == "remark" {
+		v := "53"
+		if k == "remark" {
+			v = "DNS2"
+		}
+		r.tg.text(adminID, 980+n, v)
+	} else {
+		data := ""
+		for _, b := range buttons(c) {
+			if b[1] == "wzn:"+k || (data == "" && strings.HasPrefix(b[1], "wzo:"+k+":")) {
+				data = b[1]
+			}
+		}
+		r.tg.press(adminID, r.menu, data)
+	}
+	return r.tg.waitAny(n, "مرحله", "بررسی نهایی")
+}
+
+func hasButtonLike(c call, text string) bool {
+	for _, b := range buttons(c) {
+		if strings.Contains(b[0], text) {
+			return true
+		}
+	}
+	return false
+}

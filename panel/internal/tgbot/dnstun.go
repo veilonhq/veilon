@@ -19,6 +19,14 @@ type dnsRecord struct {
 	Name     string `json:"name"`
 	Value    string `json:"value"`
 	ProxyOff bool   `json:"proxy_off"`
+	Shared   string `json:"shared"`
+}
+
+type dnsOther struct {
+	ID     int64  `json:"id"`
+	Remark string `json:"remark"`
+	Domain string `json:"domain"`
+	NSHost string `json:"ns_host"`
 }
 
 type dnsCheckItem struct {
@@ -30,9 +38,44 @@ type dnsCheckItem struct {
 }
 
 type dnsCheck struct {
-	OK      bool           `json:"ok"`
-	Records []dnsRecord    `json:"records"`
-	Checks  []dnsCheckItem `json:"checks"`
+	OK       bool           `json:"ok"`
+	Records  []dnsRecord    `json:"records"`
+	Checks   []dnsCheckItem `json:"checks"`
+	Zone     string         `json:"zone"`
+	Others   []dnsOther     `json:"others"`
+	Conflict *dnsOther      `json:"conflict"`
+	Suggest  string         `json:"suggest"`
+}
+
+// dnsOthers lists the DNS tunnel inbounds (for the wizard's domain step).
+func dnsOthers(r *req) []inbound {
+	var list, out []inbound
+	_ = r.call("GET", "/inbounds", nil, &list)
+	for _, ib := range list {
+		if inbounds.IsDNSTunnel(ib.Protocol) && ib.Settings.Domain != "" {
+			out = append(out, ib)
+		}
+	}
+	return out
+}
+
+func dnsTaken(list []inbound) []string {
+	var out []string
+	for _, ib := range list {
+		out = append(out, ib.Settings.Domain)
+	}
+	return out
+}
+
+// dnsTakenText says another inbound uses the domain, suggests a free short
+// subdomain and what it needs: its own NS record, the A record is shared.
+func dnsTakenText(o inbound, suggest string) string {
+	t := Tf("⚠️ ورودی «%s» از دامنه تونل %s استفاده می کند؛ هر تونل DNS زیر دامنه جدای خود را می خواهد.", esc(o.Remark), code(o.Settings.Domain))
+	if suggest != "" {
+		t += "\n" + Tf("یک زیر دامنه کوتاه دیگر بفرستید، مثلا %s.", code(suggest))
+	}
+	t += "\n" + Tf("زیر دامنه تازه یک رکورد NS جدا می خواهد که به همان میزبان NS (%s) اشاره کند؛ رکورد A میزبان NS مشترک است و دوباره لازم نیست.", code(o.Settings.NSHost))
+	return t
 }
 
 type dnsPort struct {
@@ -49,13 +92,35 @@ type dnsPort struct {
 	} `json:"router"`
 }
 
-// dnsRecordsText lists the records with a line on the proxy.
-func dnsRecordsText(rs []dnsRecord) string {
+// dnsRecordsText says where to add the records and lists them, numbered;
+// a record another inbound already needs (same NS host) is marked as
+// already added.
+func dnsRecordsText(c *dnsCheck) string {
 	t := ""
-	for _, r := range rs {
-		t += "• " + code(r.Type) + " " + code(r.Name) + " → " + code(r.Value)
+	if c.Zone != "" {
+		t += Tf("در DNS دامنه %s (مثلا کلادفلر) دقیقا این رکورد ها را بسازید:", code(c.Zone)) + "\n"
+	}
+	n := 0
+	for _, r := range c.Records {
+		if r.Shared != "" {
+			t += "✔️ " + code(r.Type) + " " + code(r.Name) + " → " + code(r.Value) +
+				Tf(" — از قبل برای ورودی «%s» ساخته شده؛ دوباره لازم نیست.", esc(r.Shared)) + "\n"
+			continue
+		}
+		n++
+		t += fa(strconv.Itoa(n)) + ". " + T("نوع ") + code(r.Type) + T("، نام ") + code(r.Name) + T("، مقدار ") + code(r.Value)
 		if r.ProxyOff {
 			t += T(" (پروکسی خاموش، ابر خاکستری)")
+		}
+		t += "\n"
+	}
+	if len(c.Others) > 0 {
+		t += T("ℹ️ هر تونل DNS زیر دامنه جدای خود (مثل t، n، s، v) و رکورد NS جدای خود را می خواهد که به همان میزبان NS اشاره کند؛ رکورد A میزبان NS مشترک است.") + "\n"
+	}
+	if c.Conflict != nil {
+		t += Tf("⚠️ این دامنه با دامنه %s ورودی «%s» تداخل دارد.", code(c.Conflict.Domain), esc(c.Conflict.Remark))
+		if c.Suggest != "" {
+			t += Tf(" دامنه را به یک زیر دامنه دیگر مثل %s تغییر دهید و برایش یک رکورد NS به %s بسازید.", code(c.Suggest), code(c.Conflict.NSHost))
 		}
 		t += "\n"
 	}
@@ -126,7 +191,7 @@ func init() {
 		if r.note == "" {
 			r.toast(T("⏳ بررسی رکورد ها…"))
 		}
-		q := url.Values{"domain": {ib.Settings.Domain}, "ns_host": {ib.Settings.NSHost}}
+		q := url.Values{"domain": {ib.Settings.Domain}, "ns_host": {ib.Settings.NSHost}, "inbound_id": {strconv.FormatInt(id, 10)}}
 		var c dnsCheck
 		if err := r.call("GET", "/dns-tunnel/check?"+q.Encode(), nil, &c); err != nil {
 			r.fail(err, cbd("iv", id))
@@ -135,7 +200,7 @@ func init() {
 		var p dnsPort
 		_ = r.call("GET", fmt.Sprintf("/dns-tunnel/port?port=%d", ib.Port), nil, &p)
 		t := header("🧭", T("رکورد های DNS ")+esc(ib.Remark))
-		t += dnsRecordsText(c.Records) + "\n"
+		t += dnsRecordsText(&c) + "\n"
 		for _, it := range c.Checks {
 			mark := "✅"
 			line := dnsCheckLabel(it.ID)

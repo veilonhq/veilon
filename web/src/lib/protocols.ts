@@ -106,6 +106,20 @@ export function suggestNsHost(domain: string): string {
 }
 /** name is domain or below it. */
 export const inDomain = (name: string, domain: string) => name === domain || name.endsWith('.' + domain);
+/** Short first labels suggested for a new tunnel domain (mirrors inbounds.DNSShortLabels). */
+export const DNS_SHORT_LABELS = ['t', 'n', 's', 'v', 'd', 'x', 'a', 'b', 'c', 'e', 'f', 'g', 'h', 'k', 'm', 'p', 'q', 'r', 'u', 'w', 'y', 'z'];
+/** A short free subdomain of parent that overlaps none of the taken tunnel domains and is not the NS host (mirrors inbounds.SuggestDNSDomain). */
+export function suggestDnsDomain(parent: string, taken: string[], nsHost: string): string {
+  const p = parent.trim().toLowerCase().replace(/\.$/, '');
+  if (!p) return '';
+  for (const l of DNS_SHORT_LABELS) {
+    const d = `${l}.${p}`;
+    if (d === nsHost || inDomain(nsHost, d)) continue;
+    if (taken.some((t) => t && (inDomain(d, t) || inDomain(t, d)))) continue;
+    return d;
+  }
+  return '';
+}
 /** What an inbound of the protocol cannot do (mirrors inbounds.Limits; ids are i18n keys under lim.*). */
 export type LimitId = 'no_speed_limit' | 'h3_counted_late' | 'ipv4_only' | 'tcp_only' | 'no_share_link' | 'no_client_ip' | 'client_slipnet' | 'client_slipnet_slipstream' | 'slow' | 'needs_ns' | 'needs_root' | 'main_only';
 export function protoLimits(p: Protocol, ib?: { listen?: string; settings?: Partial<InboundSettings> | null }): LimitId[] {

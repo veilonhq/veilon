@@ -16,6 +16,14 @@ export interface DnsRecord {
   name: string;
   value: string;
   proxy_off: boolean;
+  /** Another DNS tunnel inbound already needs this record (same NS host). */
+  shared?: string;
+}
+export interface DnsOther {
+  id: number;
+  remark: string;
+  domain: string;
+  ns_host: string;
 }
 export interface DnsRecordsResp {
   domain: string;
@@ -23,6 +31,10 @@ export interface DnsRecordsResp {
   ipv4: string;
   ipv6: string;
   records: DnsRecord[];
+  zone?: string;
+  others?: DnsOther[];
+  conflict?: DnsOther | null;
+  suggest?: string;
 }
 export interface DnsCheckItem {
   id: string;
@@ -60,12 +72,13 @@ const NOTE: Record<string, MessageKey> = {
   error: 'dns.note.error',
 };
 
-export function DnsSetup({ domain, nsHost, port, saved }: { domain: string; nsHost: string; port: number; saved: boolean }) {
+export function DnsSetup({ domain, nsHost, port, saved, inboundId }: { domain: string; nsHost: string; port: number; saved: boolean; inboundId?: number }) {
   const { t, n } = useI18n();
   const qc = useQueryClient();
-  const q = { domain, ns_host: nsHost };
+  const q: Record<string, string | number> = { domain, ns_host: nsHost };
+  if (inboundId) q.inbound_id = inboundId;
   const rec = useQuery({
-    queryKey: ['dns-tunnel', 'records', domain, nsHost],
+    queryKey: ['dns-tunnel', 'records', domain, nsHost, inboundId ?? 0],
     queryFn: () => api<DnsRecordsResp>('/dns-tunnel/records', { query: q }),
     enabled: !!domain,
     staleTime: 10 * 60_000,
@@ -87,7 +100,9 @@ export function DnsSetup({ domain, nsHost, port, saved }: { domain: string; nsHo
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dns-tunnel', 'port'] }),
   });
   const [confirmStub, setConfirmStub] = useState(false);
-  const records = check?.records ?? rec.data?.records ?? [];
+  const info = check ?? rec.data;
+  const records = info?.records ?? [];
+  const toAdd = records.filter((r) => !r.shared);
   // Before the inbound is saved the router cannot serve its domain yet: leave that check out.
   const checks = (check?.checks ?? []).filter((c) => saved || !(c.id === 'reach' && c.note === 'not_listening'));
   const byId = Object.fromEntries(checks.map((c) => [c.id, c]));
@@ -97,28 +112,43 @@ export function DnsSetup({ domain, nsHost, port, saved }: { domain: string; nsHo
   return (
     <div className={`${s.span2} ${s.dnsBox}`}>
       <ol className={s.dnsGuide}>
-        <li>{t('dns.guide1')}</li>
+        <li>{records.some((r) => r.shared) ? t('dns.guide1Shared') : t('dns.guide1')}</li>
         <li>{t('dns.guide2')}</li>
         <li>{t('dns.guide3')}</li>
       </ol>
+      {info?.conflict && (
+        <p className={s.errNote} role="alert">
+          {t('dns.conflict', { domain: info.conflict.domain, name: info.conflict.remark })}{' '}
+          {info.suggest && t('dns.domainSuggest', { domain: info.suggest })} {t('dns.newSubNs', { ns: info.conflict.ns_host })}
+        </p>
+      )}
+      {info?.zone && !!records.length && (
+        <p className={s.dnsZone}>
+          {toAdd.length ? t('dns.addIn', { zone: info.zone }) : t('dns.nothingToAdd')}
+        </p>
+      )}
       {rec.isLoading && <Loader2 size={16} className="spin" />}
       {rec.isError && <p className={s.errNote}>{rec.error instanceof ApiError ? rec.error.message : t('dns.loadErr')}</p>}
       {!!records.length && (
         <div className={s.dnsTable} role="table" aria-label={t('dns.records')}>
           {records.map((r) => {
             const c = byId[r.id];
+            const num = r.shared ? 0 : toAdd.indexOf(r) + 1;
             return (
               <div key={r.id} className={s.dnsRow} role="row">
                 <span className={s.dnsState} aria-label={c ? (c.ok ? t('dns.ok') : t('dns.bad')) : ''}>
                   {c ? c.ok ? <CheckCircle2 size={16} className={s.good} /> : <XCircle size={16} className={s.bad} /> : <span className={s.dnsDot} />}
                 </span>
-                <span className={`${s.dnsType} mono`}>{r.type}</span>
+                <span className={`${s.dnsType} mono`}>
+                  {num > 0 && <span className={s.dnsNum}>{n(num)}.</span>} {r.type}
+                </span>
                 <span className="ltr mono">{r.name}</span>
                 <CopyButton text={r.name} compact />
                 <span aria-hidden="true">→</span>
                 <span className="ltr mono">{r.value}</span>
                 <CopyButton text={r.value} compact />
                 {r.proxy_off && <span className={s.dnsBadge}>{t('dns.proxyOff')}</span>}
+                {r.shared && <span className={`${s.dnsNote} ${s.dnsShared} ${s.span2}`}>{t('dns.shared', { name: r.shared })}</span>}
                 {c && !c.ok && (
                   <span className={`${s.dnsNote} ${s.span2}`}>
                     {t(NOTE[c.note ?? 'error'] ?? 'dns.note.error')}
@@ -132,6 +162,7 @@ export function DnsSetup({ domain, nsHost, port, saved }: { domain: string; nsHo
         </div>
       )}
       {rec.data && !rec.data.ipv6 && <p className={s.infoNote}>{t('dns.noIPv6')}</p>}
+      {!!info?.others?.length && <p className={s.infoNote}>{t('dns.multiNote', { ns: nsHost })}</p>}
       <div className={s.dnsActions}>
         <button type="button" className="btn btn--sm btn--primary" onClick={() => run.mutate()} disabled={run.isPending || !domain}>
           {run.isPending ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}

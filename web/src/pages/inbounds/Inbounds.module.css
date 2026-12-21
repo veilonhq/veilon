@@ -1499,3 +1499,15 @@
 .limCard {
   margin-top: 10px;
 }
+
+.dnsZone {
+  margin: 0;
+  font-weight: 600;
+}
+.dnsNum {
+  margin-inline-end: 2px;
+  opacity: 0.8;
+}
+.dnsNote.dnsShared {
+  color: var(--text-2);
+}

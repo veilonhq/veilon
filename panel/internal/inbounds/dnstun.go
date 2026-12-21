@@ -96,6 +96,34 @@ func SuggestNSHost(domain string) string {
 	return "ns." + p
 }
 
+// DNSShortLabels are the short first labels suggested for a new tunnel
+// domain, in order (a short name leaves more room for data in a query).
+var DNSShortLabels = []string{"t", "n", "s", "v", "d", "x", "a", "b", "c", "e", "f", "g", "h", "k", "m", "p", "q", "r", "u", "w", "y", "z"}
+
+// SuggestDNSDomain returns a short free subdomain of parent (t.<parent>,
+// n.<parent>, ...) that overlaps none of the taken tunnel domains and is
+// not the name-server host nsHost ("" when none is free).
+func SuggestDNSDomain(parent string, taken []string, nsHost string) string {
+	parent = NormalizeDomain(parent)
+	if parent == "" {
+		return ""
+	}
+next:
+	for _, l := range DNSShortLabels {
+		d := l + "." + parent
+		if d == nsHost || InDomain(nsHost, d) {
+			continue
+		}
+		for _, t := range taken {
+			if t != "" && (InDomain(d, t) || InDomain(t, d)) {
+				continue next
+			}
+		}
+		return d
+	}
+	return ""
+}
+
 // InDomain reports whether name is domain or below it.
 func InDomain(name, domain string) bool {
 	return name == domain || strings.HasSuffix(name, "."+domain)

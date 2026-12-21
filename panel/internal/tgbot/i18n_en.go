@@ -2,6 +2,17 @@ package tgbot
 
 // enCatalog translates the bot's Persian texts to English (see T and Tf).
 var enCatalog = map[string]string{
+	"⚠️ ورودی «%s» از دامنه تونل %s استفاده می کند؛ هر تونل DNS زیر دامنه جدای خود را می خواهد.":                                   "⚠️ Inbound “%s” uses the tunnel domain %s; each DNS tunnel needs its own subdomain.",
+	"یک زیر دامنه کوتاه دیگر بفرستید، مثلا %s.":                                                                                    "Send another short subdomain, for example %s.",
+	"زیر دامنه تازه یک رکورد NS جدا می خواهد که به همان میزبان NS (%s) اشاره کند؛ رکورد A میزبان NS مشترک است و دوباره لازم نیست.": "The new subdomain needs its own NS record pointing at the same NS host (%s); the NS host's A record is shared and is not needed again.",
+	"در DNS دامنه %s (مثلا کلادفلر) دقیقا این رکورد ها را بسازید:":                                                                 "In the DNS of %s (e.g. Cloudflare) add exactly these records:",
+	" — از قبل برای ورودی «%s» ساخته شده؛ دوباره لازم نیست.":                                                                       " — already added for inbound “%s”; not needed again.",
+	"نوع ":     "Type ",
+	"، نام ":   ", name ",
+	"، مقدار ": ", value ",
+	"ℹ️ هر تونل DNS زیر دامنه جدای خود (مثل t، n، s، v) و رکورد NS جدای خود را می خواهد که به همان میزبان NS اشاره کند؛ رکورد A میزبان NS مشترک است.": "ℹ️ Each DNS tunnel needs its own subdomain (such as t, n, s, v) and its own NS record pointing at the same NS host; the NS host's A record is shared.",
+	"⚠️ این دامنه با دامنه %s ورودی «%s» تداخل دارد.":                                    "⚠️ This domain overlaps %s of inbound “%s”.",
+	" دامنه را به یک زیر دامنه دیگر مثل %s تغییر دهید و برایش یک رکورد NS به %s بسازید.": " Change it to another subdomain such as %s and add an NS record for it pointing at %s.",
 	"دیدن کاربران": "View users",
 	"ساختن کاربر":  "Create users",
 	"ویرایش کاربر": "Edit users",

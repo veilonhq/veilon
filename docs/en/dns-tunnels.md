@@ -40,6 +40,8 @@ Also open **port 53 for UDP and TCP** in your cloud provider's firewall (for exa
 
 New records can take from a few minutes to a few hours to be seen everywhere.
 
+**A second (third, ...) DNS tunnel:** give it another short subdomain of the same domain, such as `n.example.com`, `s.example.com` or `v.example.com`, and add **only one new NS record** for it pointing at the same NS host (`n.example.com` → `ns.example.com`). The NS host's A (and AAAA) record is shared by all tunnels and is not added again. The DNS records step marks a shared record as already added, and when the domain you typed is already used by another DNS inbound it suggests a free short subdomain.
+
 ## 3. Make the inbound
 
 **Inbounds → New inbound → DNS tunnels → dnstt / NoizDNS / Slipstream / VayDNS.**

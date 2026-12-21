@@ -118,3 +118,25 @@ func TestDNSTunnelPortsAndDomains(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSuggestDNSDomain(t *testing.T) {
+	cases := []struct {
+		parent, ns, want string
+		taken            []string
+	}{
+		{"example.com", "ns.example.com", "t.example.com", nil},
+		{"example.com", "ns.example.com", "n.example.com", []string{"t.example.com"}},
+		{"example.com", "ns.example.com", "s.example.com", []string{"t.example.com", "n.example.com"}},
+		{"example.com", "ns.example.com", "v.example.com", []string{"t.example.com", "n.example.com", "s.example.com"}},
+		// A taken domain inside the candidate blocks it too.
+		{"example.com", "ns.example.com", "n.example.com", []string{"x.t.example.com"}},
+		// The NS host's own name is never suggested.
+		{"example.com", "t.example.com", "n.example.com", nil},
+		{"", "", "", nil},
+	}
+	for _, c := range cases {
+		if got := SuggestDNSDomain(c.parent, c.taken, c.ns); got != c.want {
+			t.Errorf("SuggestDNSDomain(%q, %v, %q) = %q, want %q", c.parent, c.taken, c.ns, got, c.want)
+		}
+	}
+}

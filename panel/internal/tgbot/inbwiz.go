@@ -606,10 +606,28 @@ func init() {
 				return T("زیر دامنه ای از دامنه خودتان که به این سرور سپرده می شود را بفرستید، مثل t.example.com. هر چه کوتاه تر باشد داده بیشتری در هر پرسش جا می شود. هر تونل DNS دامنه جدای خود را می خواهد.")
 			},
 			show: func(w *wizState) string { return w.In.Settings.Domain },
-			input: func(_ *req, w *wizState, text string) string {
+			opts: func(r *req, w *wizState) []wopt {
+				others := dnsOthers(r)
+				if len(others) == 0 {
+					return nil
+				}
+				o := others[0]
+				d := inbounds.SuggestDNSDomain(inbounds.ParentDomain(o.Settings.Domain), dnsTaken(others), o.Settings.NSHost)
+				if d == "" {
+					return nil
+				}
+				return []wopt{sugg(T("پیشنهاد: ")+d, func(w *wizState) { w.In.Settings.Domain = d; w.In.Settings.NSHost = o.Settings.NSHost })}
+			},
+			input: func(r *req, w *wizState, text string) string {
 				d := inbounds.NormalizeDomain(text)
 				if inbounds.ParentDomain(d) == "" || strings.ContainsAny(d, " /:") {
 					return T("⚠️ یک زیر دامنه بفرستید، مثل t.example.com.")
+				}
+				others := dnsOthers(r)
+				for _, o := range others {
+					if inbounds.InDomain(d, o.Settings.Domain) || inbounds.InDomain(o.Settings.Domain, d) {
+						return dnsTakenText(o, inbounds.SuggestDNSDomain(inbounds.ParentDomain(d), dnsTaken(others), o.Settings.NSHost))
+					}
 				}
 				w.In.Settings.Domain = d
 				return ""
