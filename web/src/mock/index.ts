@@ -790,7 +790,7 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
     if (path === '/dns-tunnel/port') {
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw new HttpError(400, 'invalid', 'port must be 1-65535');
       const veilon = inbounds.some((i) => ['dnstt', 'noizdns', 'slipstream', 'vaydns'].includes(i.protocol) && i.port === port && i.enabled !== false);
-      if (veilon) return { port, state: 'veilon', holders: null, resolved: true, stub_off: dnsStubOff, router: { mode: 'wildcard', addresses: ['0.0.0.0', '::'] } };
+      if (veilon) return { port, state: 'veilon', holders: null, resolved: true, stub_off: dnsStubOff, router: { mode: 'any', addresses: [] } };
       if (port === 53 && !dnsStubOff) return { port, state: 'stub', holders: [{ proto: 'udp', address: '127.0.0.53:53', process: 'systemd-resolve' }], resolved: true, stub_off: false };
       if (port === 5353) return { port, state: 'busy', holders: [{ proto: 'udp', address: '0.0.0.0:5353', process: 'avahi-daemon' }], resolved: true, stub_off: dnsStubOff };
       return { port, state: 'free', holders: null, resolved: true, stub_off: dnsStubOff };
@@ -824,7 +824,7 @@ function route(method: string, path: string, q: URLSearchParams, body: Body): un
         { id: 'ns_a', ok: good, found: good ? [ipv4] : ['104.21.3.7', '172.67.1.9'], note: good ? undefined : 'proxied' },
         { id: 'ns_aaaa', ok: good, found: good ? [ipv6] : [], note: good ? undefined : 'missing' },
         { id: 'ns', ok: good, found: good ? [ns] : [], note: good ? undefined : 'missing' },
-        ...(listening ? [{ id: 'reach', ok: good, found: [], note: good ? undefined : 'no_answer' }] : []),
+        listening ? { id: 'reach', ok: good, found: [], note: good ? undefined : 'no_answer' } : { id: 'reach', ok: false, found: [], note: 'not_listening' },
       ];
       return { ...out, checks, ok: checks.every((c) => c.ok) };
     }

@@ -88,7 +88,9 @@ export function DnsSetup({ domain, nsHost, port, saved }: { domain: string; nsHo
   });
   const [confirmStub, setConfirmStub] = useState(false);
   const records = check?.records ?? rec.data?.records ?? [];
-  const byId = Object.fromEntries((check?.checks ?? []).map((c) => [c.id, c]));
+  // Before the inbound is saved the router cannot serve its domain yet: leave that check out.
+  const checks = (check?.checks ?? []).filter((c) => saved || !(c.id === 'reach' && c.note === 'not_listening'));
+  const byId = Object.fromEntries(checks.map((c) => [c.id, c]));
   const reach = byId.reach;
   const p = portQ.data;
 
@@ -139,14 +141,14 @@ export function DnsSetup({ domain, nsHost, port, saved }: { domain: string; nsHo
       </div>
       {check && (
         <div className={s.dnsChecks}>
-          {(check.checks ?? []).map((c) => (
+          {checks.map((c) => (
             <p key={c.id} className={c.ok ? s.good : s.bad}>
               {c.ok ? <CheckCircle2 size={15} /> : <XCircle size={15} />} {t(CHECK_LABEL[c.id] ?? 'dns.check.reach')}
               {!c.ok && <> — {t(NOTE[c.note ?? 'error'] ?? 'dns.note.error')}</>}
             </p>
           ))}
           {!reach && !saved && <p className={s.infoNote}>{t('dns.reachAfterSave')}</p>}
-          {!check.ok && <p className={s.infoNote}>{t('dns.propagation')}</p>}
+          {checks.some((c) => !c.ok) && <p className={s.infoNote}>{t('dns.propagation')}</p>}
         </div>
       )}
       {p && (
