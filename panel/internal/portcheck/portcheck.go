@@ -149,13 +149,15 @@ func (p *Probe) Close() {
 		return
 	}
 	p.closed = true
-	close(p.done)
+	// Release the port before Done fires, so whoever waits on Done can bind
+	// it again at once.
 	if p.tl != nil {
 		p.tl.Close()
 	}
 	if p.uc != nil {
 		p.uc.Close()
 	}
+	close(p.done)
 }
 
 // Closed reports whether the probe was closed.
