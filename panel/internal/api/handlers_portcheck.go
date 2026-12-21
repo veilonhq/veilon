@@ -78,8 +78,9 @@ type pcExternal struct {
 type pcDNS struct {
 	Domain string `json:"domain"`
 	NSHost string `json:"ns_host"`
-	// Result: open (a public resolver got the server's answer: delegation
-	// and UDP 53 work), records (the records are wrong), blocked (records
+	// Result: open (a public resolver got the server's answer over UDP:
+	// delegation and UDP 53 work), tcp_only (answered only after a resolver
+	// fell back to TCP: UDP 53 is blocked, TCP 53 works), records (the records are wrong), blocked (records
 	// right, but no query reached the server: UDP 53 is closed), answer_lost
 	// (queries arrived, answers did not get back), not_53 (resolvers only
 	// use port 53), no_domain, unavailable or error.
@@ -87,9 +88,13 @@ type pcDNS struct {
 	RecordsOK bool                    `json:"records_ok"`
 	Records   []dnstun.CheckItem      `json:"records"`
 	Resolvers []dnstun.ResolverAnswer `json:"resolvers"`
-	// Arrived counts the probe queries that reached this server.
-	Arrived int    `json:"arrived"`
-	Error   string `json:"error,omitempty"`
+	// Arrived counts the probe queries that reached this server, ArrivedUDP
+	// and ArrivedTCP by transport (resolvers retry over TCP when UDP gets
+	// no answer).
+	Arrived    int    `json:"arrived"`
+	ArrivedUDP int    `json:"arrived_udp"`
+	ArrivedTCP int    `json:"arrived_tcp"`
+	Error      string `json:"error,omitempty"`
 }
 
 type pcProbe struct {
@@ -620,7 +625,8 @@ func (s *Server) dnsPortCheck(ctx context.Context, v *inbounds.View, resp *portC
 	}()
 	d.Resolvers = dnstun.ProbeResolvers(ctx, name, token)
 	wg.Wait()
-	d.Arrived = hits()
+	d.ArrivedUDP, d.ArrivedTCP = hits()
+	d.Arrived = d.ArrivedUDP + d.ArrivedTCP
 	stop()
 	d.RecordsOK = len(d.Records) > 0
 	for _, it := range d.Records {
@@ -641,9 +647,15 @@ func classifyDNS(resp *portCheckResp) {
 		ok = ok || r.OK
 	}
 	switch {
-	case ok:
+	case ok && d.ArrivedUDP > 0:
 		d.Result = "open"
 		resp.External.UDP = "open"
+	case ok:
+		// Answered only after the resolver fell back to TCP: UDP 53 does
+		// not get through, TCP 53 does.
+		d.Result = "tcp_only"
+		resp.External.UDP, resp.External.TCP = "closed", "open"
+		resp.Hints = appendHint(resp.Hints, "firewall", "ufw")
 	case !d.RecordsOK && d.Arrived == 0:
 		d.Result = "records"
 		resp.Hints = appendHint(resp.Hints, "dns_records")
@@ -668,6 +680,8 @@ func finishPortCheck(r *portCheckResp) {
 		switch r.DNS.Result {
 		case "open":
 			r.Status = "open"
+		case "tcp_only":
+			r.Status = "partial"
 		case "records", "blocked", "answer_lost":
 			r.Status = "blocked"
 		default:
@@ -702,4 +716,18 @@ func finishPortCheck(r *portCheckResp) {
 	if r.UDP && r.External.UDP == "untested" && !busyStates[r.Local.State] {
 		r.Hints = appendHint(r.Hints, "udp_unverified")
 	}
+	if r.Status == "open" {
+		// Reached from outside: "no node to test with" is no longer news.
+		r.Hints = dropHint(r.Hints, "no_prober")
+	}
+}
+
+func dropHint(h []string, x string) []string {
+	out := h[:0]
+	for _, v := range h {
+		if v != x {
+			out = append(out, v)
+		}
+	}
+	return out
 }

@@ -135,7 +135,7 @@ export function PortCheck({ draft, inboundId }: { draft: InboundInput; inboundId
                   <span className="ltr mono">{r.resolver}</span>: <b>{r.ok ? t('pc.res.ok') : t(`pc.res.${r.note ?? 'error'}` as MessageKey)}</b>
                 </span>
               ))}
-              {res.dns.resolvers.length > 0 && <span className={s.pcMuted}>{t('pc.dns.arrived', { n: n(res.dns.arrived) })}</span>}
+              {res.dns.resolvers.length > 0 && <span className={s.pcMuted}>{t('pc.dns.arrived', { n: n(res.dns.arrived), udp: n(res.dns.arrived_udp ?? 0), tcp: n(res.dns.arrived_tcp ?? 0) })}</span>}
               {res.dns.records.some((x) => !x.ok) && (
                 <span className={s.pcMuted}>
                   {t('pc.dns.recordsBad', { list: res.dns.records.filter((x) => !x.ok).map((x) => x.id.toUpperCase().replace('NS_', 'NS ')).join(', ') })}

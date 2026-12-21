@@ -56,8 +56,9 @@ type DNSHub struct {
 // dnsProbe is a name the router answers itself for a few seconds: the
 // port check asks public resolvers for it (see StartProbe).
 type dnsProbe struct {
-	txt  string
-	hits int
+	txt     string
+	udpHits int
+	tcpHits int
 }
 
 // DNSRoute sends the queries for Domain (and below) arriving on Port to the
@@ -91,8 +92,10 @@ func NewDNSHub(bridgePort int) *DNSHub {
 // When no DNS tunnel uses the port yet, the router listens there just for
 // the probe (with the same fallback to the server's own addresses) and
 // stops listening again at stop. hits reports how many queries for the
-// name arrived. A port the router cannot listen on returns an error.
-func (h *DNSHub) StartProbe(port int, name, txt string) (stop func(), hits func() int, err error) {
+// name arrived over UDP and over TCP (a resolver that gets no UDP answer
+// may retry over TCP). A port the router cannot listen on returns an
+// error.
+func (h *DNSHub) StartProbe(port int, name, txt string) (stop func(), hits func() (udp, tcp int), err error) {
 	name = strings.TrimSuffix(strings.ToLower(name), ".")
 	h.mu.Lock()
 	if h.closed {
@@ -133,10 +136,10 @@ func (h *DNSHub) StartProbe(port int, name, txt string) (stop func(), hits func(
 			}
 		})
 	}
-	hits = func() int {
+	hits = func() (int, int) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		return p.hits
+		return p.udpHits, p.tcpHits
 	}
 	if created {
 		ln.bind()
@@ -161,11 +164,13 @@ func (h *DNSHub) StartProbe(port int, name, txt string) (stop func(), hits func(
 }
 
 // probeAnswer answers a query for a probe name (nil: not a probe name).
-func (h *DNSHub) probeAnswer(name string, msg []byte) []byte {
+func (h *DNSHub) probeAnswer(name string, msg []byte, tcp bool) []byte {
 	h.mu.Lock()
 	p := h.probes[name]
-	if p != nil {
-		p.hits++
+	if p != nil && tcp {
+		p.tcpHits++
+	} else if p != nil {
+		p.udpHits++
 	}
 	h.mu.Unlock()
 	if p == nil {
@@ -590,7 +595,7 @@ func (l *dnsListener) serveUDP(pc net.PacketConn) {
 		if !ok {
 			continue
 		}
-		if out := l.hub.probeAnswer(name, msg); out != nil {
+		if out := l.hub.probeAnswer(name, msg, false); out != nil {
 			_, _ = pc.WriteTo(out, src)
 			continue
 		}
@@ -708,7 +713,7 @@ func (l *dnsListener) handleTCP(c net.Conn) {
 		if !ok {
 			return
 		}
-		if out := l.hub.probeAnswer(name, msg); out != nil {
+		if out := l.hub.probeAnswer(name, msg, true); out != nil {
 			wmu.Lock()
 			_, _ = c.Write(append([]byte{byte(len(out) >> 8), byte(len(out))}, out...))
 			wmu.Unlock()

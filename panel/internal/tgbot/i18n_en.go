@@ -1185,4 +1185,5 @@ var enCatalog = map[string]string{
 	"🟡 روی سرور آزاد است؛ دسترسی از بیرون تایید نشد": "🟡 Free on the server; reachability from outside not verified",
 	"🟡 پورت آزاد است؛ بخشی از بیرون تایید شد":        "🟡 Port is free; reachable from outside in part",
 	"🟢 پورت آزاد است و از بیرون باز است":             "🟢 Port is free and reachable from outside",
+	"یک DNS عمومی فقط پس از رفتن به TCP پاسخ گرفت: UDP 53 بسته است و TCP 53 باز است. تونل های DNS به UDP 53 نیاز دارند؛ آن را در فایروال باز کنید.": "A public resolver got the answer only after falling back to TCP: UDP 53 is blocked, TCP 53 is open. DNS tunnels need UDP 53; open it in the firewall.",
 }

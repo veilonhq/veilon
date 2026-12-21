@@ -82,8 +82,8 @@ func TestDNSHubProbeAlone(t *testing.T) {
 	if _, _, txt := txtOf(t, resp); len(txt) != 1 {
 		t.Fatalf("tcp probe answer %v", txt)
 	}
-	if hits() != 2 {
-		t.Fatalf("hits %d", hits())
+	if u, tc := hits(); u != 1 || tc != 1 {
+		t.Fatalf("hits udp %d tcp %d", u, tc)
 	}
 	stop()
 	stop() // twice is fine
@@ -114,8 +114,11 @@ func TestDNSHubProbeShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, txt := txtOf(t, udpAsk(t, port, "vpx.t.example.com")); len(txt) != 1 || hits() != 1 {
+	if _, _, txt := txtOf(t, udpAsk(t, port, "vpx.t.example.com")); len(txt) != 1 {
 		t.Fatalf("probe not answered first: %v", txt)
+	}
+	if u, tc := hits(); u != 1 || tc != 0 {
+		t.Fatalf("hits udp %d tcp %d", u, tc)
 	}
 	if b := udpAsk(t, port, "data.t.example.com"); b[len(b)-1] != 0xA1 {
 		t.Fatal("tunnel query not routed")

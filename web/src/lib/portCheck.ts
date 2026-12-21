@@ -42,6 +42,8 @@ export interface PortCheckResult {
     records: { id: string; ok: boolean; note?: string }[];
     resolvers: { resolver: string; ok: boolean; note?: string; detail?: string }[];
     arrived: number;
+    arrived_udp?: number;
+    arrived_tcp?: number;
     error?: string;
   };
   probe?: { id: string; token: string; port: number; path: string; expires_in: number };

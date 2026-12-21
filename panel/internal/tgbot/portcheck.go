@@ -129,6 +129,8 @@ func pcDNSText(res string) string {
 	switch res {
 	case "open":
 		return T("یک DNS عمومی پاسخ این سرور را گرفت: رکوردها درست اند و UDP 53 از بیرون باز است.")
+	case "tcp_only":
+		return T("یک DNS عمومی فقط پس از رفتن به TCP پاسخ گرفت: UDP 53 بسته است و TCP 53 باز است. تونل های DNS به UDP 53 نیاز دارند؛ آن را در فایروال باز کنید.")
 	case "records":
 		return T("رکوردهای DNS هنوز درست نیستند (یا هنوز پخش نشده اند) و هیچ پرسشی به سرور نرسید.")
 	case "blocked":

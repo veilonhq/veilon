@@ -13,7 +13,7 @@ const KEYS = [
   ...['open', 'partial', 'local_only', 'pending', 'busy', 'blocked'].map((x) => `pc.status.${x}`),
   ...['free', 'own', 'dns_shared', 'stub', 'privileged', 'nodes_only', 'tunneled', 'inbound', 'reserved', 'tunnel', 'node_port', 'process', 'domain_taken'].map((x) => `pc.local.${x}`),
   ...['open', 'closed', 'untested', 'pending'].map((x) => `pc.ext.${x}`),
-  ...['open', 'records', 'blocked', 'answer_lost', 'not_53', 'no_domain', 'unavailable', 'error'].map((x) => `pc.dns.${x}`),
+  ...['open', 'tcp_only', 'records', 'blocked', 'answer_lost', 'not_53', 'no_domain', 'unavailable', 'error'].map((x) => `pc.dns.${x}`),
   ...['ok', 'timeout', 'servfail', 'no_answer', 'error'].map((x) => `pc.res.${x}`),
   ...['free_port', 'firewall', 'ufw', 'browser_network', 'udp_unverified', 'no_prober', 'own_port', 'privileged', 'dns_domain', 'dns_records', 'dns_port', 'dns_stub', 'dns_stub_ok', 'nodes_only', 'tunneled'].map((x) => `pc.hint.${x}`),
 ];

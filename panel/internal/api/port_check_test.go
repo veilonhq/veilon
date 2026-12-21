@@ -357,26 +357,27 @@ func TestPortCheckDNS(t *testing.T) {
 }
 
 func TestClassifyDNS(t *testing.T) {
-	mk := func(ok, records bool, arrived int) *portCheckResp {
-		r := &portCheckResp{UDP: true, Hints: []string{}, DNS: &pcDNS{RecordsOK: records, Arrived: arrived,
+	mk := func(ok, records bool, arrived int, udp int) *portCheckResp {
+		r := &portCheckResp{UDP: true, Hints: []string{}, DNS: &pcDNS{RecordsOK: records, Arrived: arrived, ArrivedUDP: udp, ArrivedTCP: arrived - udp,
 			Resolvers: []dnstun.ResolverAnswer{{Resolver: "8.8.8.8", OK: ok}, {Resolver: "1.1.1.1"}}}}
 		classifyDNS(r)
 		finishPortCheck(r)
 		return r
 	}
 	for _, c := range []struct {
-		ok, records bool
-		arrived     int
-		result      string
-		status      string
+		ok, records  bool
+		arrived, udp int
+		result       string
+		status       string
 	}{
-		{true, false, 1, "open", "open"},
-		{false, false, 0, "records", "blocked"},
-		{false, true, 0, "blocked", "blocked"},
-		{false, true, 2, "answer_lost", "blocked"},
-		{false, false, 2, "answer_lost", "blocked"},
+		{true, false, 1, 1, "open", "open"},
+		{true, true, 1, 0, "tcp_only", "partial"}, // the resolver fell back to TCP
+		{false, false, 0, 0, "records", "blocked"},
+		{false, true, 0, 0, "blocked", "blocked"},
+		{false, true, 2, 2, "answer_lost", "blocked"},
+		{false, false, 2, 1, "answer_lost", "blocked"},
 	} {
-		r := mk(c.ok, c.records, c.arrived)
+		r := mk(c.ok, c.records, c.arrived, c.udp)
 		if r.DNS.Result != c.result || r.Status != c.status {
 			t.Fatalf("%+v: got %s/%s", c, r.DNS.Result, r.Status)
 		}
