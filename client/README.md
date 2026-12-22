@@ -34,9 +34,9 @@
 
 کلاینت اندروید Veilon با رابط Flutter و هسته Go ساخته شده و با لینک اشتراک پنل Veilon سازگار است. رابط برنامه فارسی و انگلیسی است.
 
-- **هسته:** Xray و sing-box (VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، WireGuard، SOCKS) به همراه AmneziaWG
+- **هسته:** Xray و sing-box (VLESS، VMess، Trojan، Shadowsocks، Hysteria2، TUIC، WireGuard، SOCKS) به همراه AmneziaWG و mihomo (Mieru، ShadowQUIC، TrustTunnel)
 - **تونل:** VpnService اندروید با پشته gVisor، تقسیم تونل برای هر برنامه، کیل سوییچ و کاشی تنظیمات سریع
-- **کانفیگ ها:** لینک های اشتراک گذاری استاندارد، فایل های `.conf` برای WireGuard و AmneziaWG، کد QR و لینک اشتراک، با ویرایشگر کامل
+- **کانفیگ ها:** لینک های اشتراک گذاری استاندارد، فایل های `.conf` برای WireGuard و AmneziaWG، خروجی Clash (YAML)، کد QR و لینک اشتراک، با ویرایشگر کامل
 - **بروزرسانی:** بررسی نسخه جدید از داخل تنظیمات برنامه
 
 فقط اندروید (اندروید 7.0 به بالا).
@@ -100,10 +100,12 @@ The official Android client for the Veilon panel
 The Veilon Android client has a Flutter UI and a Go core, and works with Veilon panel subscription links. The app is in Persian and English.
 
 - **Core:** Go library (`core/veiloncore`) bound with gomobile, running Xray and sing-box
-  (VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, SOCKS) plus AmneziaWG.
+  (VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, WireGuard, SOCKS) plus AmneziaWG and mihomo
+  (Mieru, ShadowQUIC, TrustTunnel).
 - **Tunnel:** Android `VpnService` with a gVisor TUN stack, per-app split tunnelling, kill switch, quick-settings tile.
 - **Configs:** standard share links (`vless://`, `vmess://`, `trojan://`, `ss://`,
-  `hysteria2://`, `tuic://`, `wireguard://`, WireGuard/AmneziaWG `.conf`), QR codes,
+  `hysteria2://`, `tuic://`, `wireguard://`, `mierus://`, `tt://`, WireGuard/AmneziaWG `.conf`,
+  Clash YAML), QR codes,
   and subscription links, with a full editor and host override for every profile.
 - **Updates:** in-app update check from Settings.
 

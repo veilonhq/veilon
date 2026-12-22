@@ -77,12 +77,16 @@ class FieldGroup {
 
 const profileTypes = [
   'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'amneziawg', 'http', 'socks', 'mtproto', 'masque',
+  'mieru', 'shadowquic', 'trusttunnel',
 ];
 
 /// Types offered by "Add manually": every Xray / sing-box protocol.
 /// AmneziaWG is not created by hand: it is added only by importing its
 /// .conf file or pasting the config text.
-const manualTypes = ['vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'http', 'socks', 'mtproto', 'masque'];
+const manualTypes = [
+  'vless', 'vmess', 'trojan', 'shadowsocks', 'hysteria2', 'tuic', 'wireguard', 'http', 'socks', 'mtproto', 'masque',
+  'mieru', 'shadowquic', 'trusttunnel',
+];
 
 /// Types whose engine the user may choose (profile "core" / Settings.Core).
 const v2CoreTypes = {'vless', 'vmess', 'trojan', 'shadowsocks'};
@@ -206,6 +210,8 @@ const editorErrors = <String, (String, String)>{
   'realityKey': ('Must be a 43-char base64url key', 'کلید باید base64url و ۴۳ نویسه باشد'),
   'shortId': ('Hex, even length, max 16', 'هگز با طول زوج، حداکثر ۱۶'),
   'hex': ('Hex with even length', 'هگز با طول زوج'),
+  'pin': ('64 hex characters (SHA-256)', '64 کاراکتر هگز (SHA-256)'),
+  'portRange': ('Use start-end, e.g. 27001-27010', 'به شکل شروع-پایان وارد کنید، مثلاً 27001-27010'),
   'cidr': ('Use CIDR, e.g. 10.0.0.2/32', 'به شکل CIDR، مثلاً 10.0.0.2/32'),
   'ports': ('Ports or ranges, e.g. 443,20000-30000', 'پورت یا بازه، مثلاً 443,20000-30000'),
   'url': ('Invalid URL', 'نشانی نامعتبر'),
@@ -544,6 +550,60 @@ FieldGroup _auth(String id, List<FieldSpec> f) => FieldGroup(id, 'Authentication
 const _pass = FieldSpec('password', 'Password', 'رمز عبور', kind: FKind.secret);
 const _passReq = FieldSpec('password', 'Password', 'رمز عبور', kind: FKind.secret, required: true);
 const _user = FieldSpec('username', 'Username', 'نام کاربری');
+const _userReq = FieldSpec('username', 'Username', 'نام کاربری', required: true);
+
+// 1.0.15: protocols carried by the mihomo core.
+const _noUdp = FieldSpec('noUdp', 'Disable UDP', 'خاموش کردن UDP', kind: FKind.toggle,
+    hintEn: 'Send only TCP through this server', hintFa: 'فقط TCP از این سرور عبور کند');
+const _mieruGroup = FieldGroup('mieru', 'Mieru', 'Mieru', [
+  FieldSpec('multiplexing', 'Multiplexing', 'چندگانه سازی (Multiplexing)',
+      kind: FKind.choice,
+      choices: ['', 'MULTIPLEXING_OFF', 'MULTIPLEXING_LOW', 'MULTIPLEXING_MIDDLE', 'MULTIPLEXING_HIGH'],
+      choiceLabels: {
+        'MULTIPLEXING_OFF': 'OFF',
+        'MULTIPLEXING_LOW': 'LOW',
+        'MULTIPLEXING_MIDDLE': 'MIDDLE',
+        'MULTIPLEXING_HIGH': 'HIGH',
+      },
+      emptyEn: 'Default',
+      emptyFa: 'پیش فرض'),
+  FieldSpec('ports', 'Port range', 'بازه پورت',
+      check: checkPortRange, hintEn: 'Optional, e.g. 27001-27010', hintFa: 'اختیاری، مثلاً 27001-27010'),
+  _noUdp,
+]);
+const _shadowQuicGroup = FieldGroup('shadowquic', 'ShadowQUIC', 'ShadowQUIC', [
+  FieldSpec('sni', 'SNI (server name)', 'SNI (نام سرور)', check: checkHost),
+  FieldSpec('alpn', 'ALPN', 'ALPN', kind: FKind.list, hintEn: 'Empty = h3', hintFa: 'خالی = h3'),
+  FieldSpec('congestion', 'Congestion control', 'کنترل ازدحام', kind: FKind.choice, choices: ['', 'bbr', 'cubic', 'new_reno']),
+  _noUdp,
+]);
+const _trustTunnelGroup = FieldGroup('trusttunnel', 'TrustTunnel', 'TrustTunnel', [
+  FieldSpec('sni', 'SNI (server name)', 'SNI (نام سرور)', check: checkHost),
+  FieldSpec('quic', 'HTTP/3 (QUIC)', 'HTTP/3 (QUIC)', kind: FKind.toggle,
+      hintEn: 'Off = HTTP/2 over TLS', hintFa: 'خاموش = HTTP/2 روی TLS'),
+  FieldSpec('pinSHA256', 'Certificate pin (SHA-256)', 'پین گواهی (SHA-256)',
+      check: checkPin, hintEn: 'Only this certificate is trusted', hintFa: 'فقط همین گواهی پذیرفته می شود'),
+  FieldSpec('insecure', 'Allow insecure certificate', 'پذیرش گواهی ناامن', kind: FKind.toggle,
+      hintEn: 'Ignored when a pin is set', hintFa: 'وقتی پین گواهی هست نادیده گرفته می شود'),
+  _noUdp,
+]);
+
+String? checkPin(String v) {
+  final h = v.replaceAll(':', '').trim();
+  if (h.isEmpty) return null;
+  if (h.length != 64 || !_hex.hasMatch(h)) return 'pin';
+  return null;
+}
+
+String? checkPortRange(String v) {
+  final t = v.trim();
+  if (t.isEmpty) return null;
+  final m = RegExp(r'^(\d{1,5})-(\d{1,5})$').firstMatch(t);
+  if (m == null) return 'portRange';
+  final a = int.parse(m.group(1)!), b = int.parse(m.group(2)!);
+  if (a < 1 || b > 65535 || a > b) return 'portRange';
+  return null;
+}
 
 /// Editor groups for a profile type, in display order.
 List<FieldGroup> groupsFor(String type) {
@@ -607,6 +667,12 @@ List<FieldGroup> groupsFor(String type) {
     case 'masque':
       g.add(_auth('auth', [_user, _pass, const FieldSpec('masquePath', 'MASQUE path', 'مسیر MASQUE', check: checkPath)]));
       g.add(_tls(selectable: false));
+    case 'mieru':
+      g..add(_auth('auth', [_userReq, _passReq]))..add(_mieruGroup);
+    case 'shadowquic':
+      g..add(_auth('auth', [_userReq, _passReq]))..add(_shadowQuicGroup);
+    case 'trusttunnel':
+      g..add(_auth('auth', [_userReq, _passReq]))..add(_trustTunnelGroup);
   }
   return g;
 }

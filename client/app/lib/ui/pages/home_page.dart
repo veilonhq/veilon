@@ -258,6 +258,7 @@ class CoreTag extends StatelessWidget {
         'sing-box' => 'sing-box',
         'xray' => 'Xray',
         'amneziawg' => 'AmneziaWG',
+        'mihomo' => 'mihomo',
         'dns-tunnel' => 'DNS',
         'ssh' => 'SSH',
         _ => core,

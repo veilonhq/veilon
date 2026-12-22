@@ -141,7 +141,11 @@ void installNativeMocks() {
       case 'resolveCore':
         final prof = jsonDecode((call.arguments as Map)['profile'] as String) as Map;
         final type = prof['type'];
-        final core = type == 'amneziawg' ? 'amneziawg' : (type == 'dnstt' ? 'dns-tunnel' : (prof['core'] == 'xray' ? 'xray' : 'sing-box'));
+        final core = type == 'amneziawg'
+            ? 'amneziawg'
+            : (const {'mieru', 'shadowquic', 'trusttunnel'}.contains(type)
+                ? 'mihomo'
+                : (type == 'dnstt' ? 'dns-tunnel' : (prof['core'] == 'xray' ? 'xray' : 'sing-box')));
         return jsonEncode({'core': core});
       case 'profileEdited':
         return false;

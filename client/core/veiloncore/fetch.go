@@ -395,7 +395,25 @@ func fetchSubscriptionOnce(rawURL string, d Device, proxyAddr string, timeout ti
 			}
 		}
 	}
-	extra("clash", func(p *Profile) bool { return p.Type == TypeAmneziaWG })
+	// 1.0.15: the mihomo-only types also come from the Clash format
+	// (ShadowQUIC exists only there). A server already in the default
+	// body (share link) is not added twice.
+	for _, p := range res.Profiles {
+		if k := mihomoKey(p); k != "" {
+			have[k] = true
+		}
+	}
+	extra("clash", func(p *Profile) bool {
+		if p.Type == TypeAmneziaWG {
+			return true
+		}
+		k := mihomoKey(p)
+		if k == "" || have[k] {
+			return false
+		}
+		have[k] = true
+		return true
+	})
 	extra("json", func(p *Profile) bool { return p.Type == TypeMasque })
 	return res
 }

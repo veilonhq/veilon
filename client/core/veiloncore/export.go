@@ -41,6 +41,10 @@ func ToLink(p *Profile) (string, error) {
 		return httpLink(p), nil
 	case TypeSOCKS:
 		return socksLink(p), nil
+	case TypeMieru:
+		return mieruLink(p), nil
+	case TypeTrustTunnel:
+		return ttLink(p), nil
 	case TypeMTProto:
 		q := url.Values{}
 		q.Set("server", p.Server)

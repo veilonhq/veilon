@@ -2,6 +2,7 @@ package veiloncore
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,10 @@ const (
 	TypeSOCKS       = "socks"
 	TypeMTProto     = "mtproto"
 	TypeMasque      = "masque"
+	// 1.0.15, carried by the mihomo core (mihomo.go).
+	TypeMieru       = "mieru"
+	TypeShadowQUIC  = "shadowquic"
+	TypeTrustTunnel = "trusttunnel"
 )
 
 // removedTypes are profile types dropped in 1.0.4 (SlipNet family: SSH,
@@ -136,6 +141,18 @@ type Profile struct {
 	// MASQUE URI template path.
 	MasquePath string `json:"masquePath,omitempty"`
 
+	// Mieru (1.0.15): multiplexing level ("MULTIPLEXING_LOW", ...; "" =
+	// default). Transport is always TCP.
+	Multiplexing string `json:"multiplexing,omitempty"`
+	// TrustTunnel (1.0.15): Quic = HTTP/3 upstream (tt:// tag 0x09 = 2,
+	// Clash "quic: true"); false = HTTP/2. CertDER is the server's
+	// self-signed certificate from the link (tag 0x08, base64 std); when
+	// set, PinSHA256 is its SHA-256 and only that certificate is trusted.
+	Quic    bool   `json:"quic,omitempty"`
+	CertDER string `json:"certDer,omitempty"`
+	// NoUDP turns UDP relay off for mihomo profiles (Clash "udp: false").
+	NoUDP bool `json:"noUdp,omitempty"`
+
 	// AddressOverride, when set, replaces the address the client connects
 	// to, for every profile type, without touching the stored link:
 	//   - "host" or "host:port" ("[v6]:port"); a port replaces Port too.
@@ -235,6 +252,7 @@ const (
 	CoreSingbox Core = "sing-box"
 	CoreXray    Core = "xray"
 	CoreAWG     Core = "amneziawg"
+	CoreMihomo  Core = "mihomo"
 	CoreNone    Core = "none"
 )
 
@@ -247,6 +265,8 @@ func CoreOf(p *Profile) Core {
 		return CoreAWG
 	case TypeMasque:
 		return CoreXray
+	case TypeMieru, TypeShadowQUIC, TypeTrustTunnel:
+		return CoreMihomo
 	case TypeSOCKS:
 		// sing-box's socks outbound has no TLS layer; Xray's has
 		// streamSettings, so SOCKS over TLS runs on Xray.
@@ -369,11 +389,17 @@ func (p *Profile) normalize() {
 	}
 	// Hysteria2 / TUIC always run over TLS (QUIC); their links carry no
 	// security key, so a form-made profile must say "tls" too.
-	if (p.Type == TypeHysteria2 || p.Type == TypeTUIC) && (p.Security == "" || p.Security == "none") {
+	if (p.Type == TypeHysteria2 || p.Type == TypeTUIC || p.Type == TypeShadowQUIC || p.Type == TypeTrustTunnel) && (p.Security == "" || p.Security == "none") {
 		p.Security = "tls"
 	}
 	if p.Security == "" {
 		p.Security = "none"
+	}
+	if p.Type == TypeTrustTunnel && p.CertDER != "" && p.PinSHA256 == "" {
+		// The pinned certificate is the one in the link.
+		if der, err := base64.StdEncoding.DecodeString(p.CertDER); err == nil && len(der) > 0 {
+			p.PinSHA256 = certHash(der)
+		}
 	}
 	if p.ID == "" {
 		p.ID = computeID(p)
@@ -414,7 +440,8 @@ func (p *Profile) withAddressOverride() *Profile {
 	}
 	if isHostname(orig) && orig != host {
 		if c.SNI == "" && (c.Security == "tls" || c.Security == "reality" ||
-			c.Type == TypeHysteria2 || c.Type == TypeTUIC || c.Type == TypeMasque) {
+			c.Type == TypeHysteria2 || c.Type == TypeTUIC || c.Type == TypeMasque ||
+			c.Type == TypeShadowQUIC || c.Type == TypeTrustTunnel) {
 			c.SNI = orig
 		}
 		switch c.Network {

@@ -23,6 +23,9 @@ class ProtoBadge extends StatelessWidget {
         'socks' => ('S5', Palette.isLight ? const Color(0xFF5B6478) : const Color(0xFFB8C2D9)),
         'mtproto' => ('TG', Palette.isLight ? const Color(0xFF1D6FB8) : const Color(0xFF4FB3FF)),
         'masque' => ('MQ', Palette.isLight ? const Color(0xFFA82B8E) : const Color(0xFFFF7CE0)),
+        'mieru' => ('MI', Palette.isLight ? const Color(0xFF0E7490) : const Color(0xFF5CE1FF)),
+        'shadowquic' => ('SQ', Palette.isLight ? const Color(0xFF6D28D9) : const Color(0xFFB79CFF)),
+        'trusttunnel' => ('TT', Palette.isLight ? const Color(0xFFB45309) : const Color(0xFFFFB35C)),
         _ => ('··', Palette.muted),
       };
 

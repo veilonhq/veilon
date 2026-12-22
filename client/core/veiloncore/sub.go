@@ -751,7 +751,8 @@ func profileFromClash(c jm) *Profile {
 		}
 		return p
 	default:
-		return nil
+		// 1.0.15: mieru / shadowquic / trusttunnel (mihomo core).
+		return profileFromClashMihomo(c)
 	}
 	if p.Server == "" || p.Port == 0 {
 		return nil

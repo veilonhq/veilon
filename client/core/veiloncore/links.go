@@ -107,6 +107,10 @@ func ParseLink(link string) (*Profile, error) {
 		return nil, ErrTypeRemoved
 	case "tg":
 		p, err = parseTG(link)
+	case "mierus", "mieru":
+		p, err = parseMieruLink(link)
+	case "tt":
+		p, err = parseTTLink(link)
 	case "slipnet", "slipgate", "ssh":
 		// SlipNet / SlipGate protocols (SSH, StunTLS, DNS tunnels, ...)
 		// were removed in 1.0.4.

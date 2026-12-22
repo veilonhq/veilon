@@ -62,9 +62,15 @@ class Profile {
     final String transport;
     final String sec;
     switch (type) {
-      case 'hysteria2' || 'tuic' || 'masque':
+      case 'hysteria2' || 'tuic' || 'masque' || 'shadowquic':
         transport = 'QUIC';
         sec = 'TLS';
+      case 'trusttunnel':
+        transport = json['quic'] == true ? 'HTTP/3' : 'HTTP/2';
+        sec = 'TLS';
+      case 'mieru':
+        transport = 'TCP';
+        sec = 'XChaCha20';
       case 'wireguard' || 'amneziawg':
         transport = 'UDP';
         sec = 'Noise';
@@ -97,6 +103,9 @@ class Profile {
     'socks' => 'SOCKS',
     'mtproto' => 'MTProto',
     'masque' => 'MASQUE',
+    'mieru' => 'Mieru',
+    'shadowquic' => 'ShadowQUIC',
+    'trusttunnel' => 'TrustTunnel',
     _ => t.toUpperCase(),
   };
 

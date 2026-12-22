@@ -1,0 +1,65 @@
+{
+  "profiles": [
+    {
+      "id": "bbed8a2d835ed383",
+      "name": "M",
+      "type": "mieru",
+      "server": "192.0.2.30",
+      "port": 27001,
+      "password": "pw",
+      "username": "us",
+      "security": "none",
+      "multiplexing": "MULTIPLEXING_LOW"
+    },
+    {
+      "id": "2d8e437e5a39a546",
+      "name": "S",
+      "type": "shadowquic",
+      "server": "192.0.2.30",
+      "port": 27002,
+      "password": "pw",
+      "username": "us",
+      "security": "tls",
+      "sni": "www.example.com",
+      "alpn": [
+        "h3"
+      ],
+      "congestion": "bbr"
+    },
+    {
+      "id": "140c09dab5678c80",
+      "name": "T",
+      "type": "trusttunnel",
+      "server": "192.0.2.30",
+      "port": 27003,
+      "password": "pw",
+      "username": "us",
+      "security": "tls",
+      "sni": "tt.example",
+      "pinSHA256": "1fa579d0107cab6324ab4cd023dcb1b44daf80e272d8d50467df2a7d4a25c759",
+      "quic": true
+    },
+    {
+      "id": "e573fdfd3ed5a7f2",
+      "name": "V",
+      "type": "vless",
+      "server": "192.0.2.31",
+      "port": 443,
+      "uuid": "11111111-2222-3333-4444-555555555555",
+      "network": "tcp",
+      "security": "none"
+    },
+    {
+      "id": "b84240cdd4de1d79",
+      "name": "Mieru Link",
+      "type": "mieru",
+      "server": "192.0.2.40",
+      "port": 27001,
+      "password": "pw",
+      "username": "45.user",
+      "security": "none",
+      "multiplexing": "MULTIPLEXING_LOW",
+      "link": "mierus://45.user:pw@192.0.2.40?multiplexing=MULTIPLEXING_LOW\u0026port=27001\u0026profile=Mieru%20Link\u0026protocol=TCP"
+    }
+  ]
+}

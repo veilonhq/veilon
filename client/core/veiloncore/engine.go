@@ -158,6 +158,25 @@ func prepare(ctx context.Context, p *Profile, st Settings, dry bool, logf logFun
 			port, user, pass = t.socks.Port(), t.socks.user, t.socks.pass
 		}
 		plan.outbounds = append(plan.outbounds, socksOutbound(tagProxy, port, user, pass, false))
+	case CoreMihomo:
+		// 1.0.15: Mieru / ShadowQUIC / TrustTunnel (mihomo.go). Its QUIC
+		// and pooled sockets stay outside the VPN (app excluded, gVisor).
+		plan.ownSockets = true
+		plan.tcpOnly = p.NoUDP
+		port, user, pass := 1, "u", "p"
+		if dry {
+			if err := checkMihomo(p); err != nil {
+				return fail(fmt.Errorf("mihomo: %w", err))
+			}
+		} else {
+			m, err := startMihomo(p)
+			if err != nil {
+				return fail(err)
+			}
+			closers = append(closers, m)
+			port, user, pass = m.socks.Port(), m.socks.user, m.socks.pass
+		}
+		plan.outbounds = append(plan.outbounds, socksOutbound(tagProxy, port, user, pass, p.NoUDP))
 	default:
 		return fail(fmt.Errorf("unsupported core %s", core))
 	}
