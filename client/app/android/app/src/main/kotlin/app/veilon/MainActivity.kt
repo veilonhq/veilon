@@ -232,9 +232,13 @@ class MainActivity : FlutterActivity() {
             }
             "qrDiscard" -> bg(result) { QrImage.discard(applicationContext, s("path")) }
             "openUrl" -> result.success(openUrl(s("url")))
-            // In-app update: see AppUpdate.kt (1.0.14: the APK link opens in
-            // the browser; nothing is downloaded or installed by the app).
+            // In-app update (1.0.7; restored in 1.0.16): see AppUpdate.kt.
             "installedAbis" -> bg(result) { AppUpdate.installedAbis(this) }
+            "updateDir" -> bg(result) { AppUpdate.updateDir(this).absolutePath }
+            "sha256File" -> bg(result) { AppUpdate.sha256(this, s("path")) }
+            "canInstallApks" -> result.success(AppUpdate.canInstall(this))
+            "openInstallPermission" -> result.success(AppUpdate.openInstallPermission(this))
+            "installApk" -> result.success(AppUpdate.install(this, s("path")))
             "setTheme" -> result.success(runCatching { applyWindowTheme(s("mode")) }.isSuccess)
             "openVpnSettings" -> {
                 val ok = runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }.isSuccess ||

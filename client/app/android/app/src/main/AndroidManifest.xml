@@ -9,9 +9,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- 1.0.14: no REQUEST_INSTALL_PACKAGES (the update opens the APK link
-         in the browser) and no QUERY_ALL_PACKAGES (the per-app VPN picker sees
-         launcher apps through the queries block below). Both made Play Protect warn. -->
+    <!-- In-app update (restored in 1.0.16): hand the downloaded APK to the
+         system installer (the user still confirms with Install). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 1.0.14: no QUERY_ALL_PACKAGES (the per-app VPN picker sees launcher
+         apps through the queries block below). -->
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -85,6 +87,18 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- In-app update: the downloaded APK (cache/updates/) is shared with
+             the package installer through this provider. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
 
         <!-- 1.0.14: zxing-android-embedded's own scanner screen is not used
              (the app has its own QR page), so it is left out. -->
